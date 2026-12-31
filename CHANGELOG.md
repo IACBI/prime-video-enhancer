@@ -16,6 +16,7 @@ All notable user-facing changes are documented here. Version tags and GitHub Rel
 - **The episode starts where the ad ends.** The fast-forward used to run on for a moment after an ad and could swallow the first few seconds of the picture. Normal speed now returns as soon as the countdown disappears.
 - If Prime Video replaces its player during an ad, the sound and speed always come back. An ad whose skip button was pressed is no longer counted twice.
 - A title that starts after a preview on the same page is now the one being controlled.
+- The time saved by watching faster is now counted in full. At 2x the panel used to show only half of it. The total you already have is kept as it is.
 - The arrow and speed keys are left alone on pages with no video, so the storefront scrolls normally.
 - Android: the app starts on black in light mode too, instead of flashing white.
 - Android: Back leaves fullscreen before it leaves the title. A form can no longer take the app to a site outside Amazon and Prime Video, and Amazon pages with `interstitial` in their address load instead of coming up empty.

@@ -650,8 +650,8 @@ try {
     const start = await savedSeconds();
     await sleep(5500);
     const gained = (await savedSeconds()) - start;
-    // Half of every real second is saved at 2x; ticks land on whole seconds.
-    check(gained > 1.5 && gained < 3.5, `expected about 2.75s saved after 5.5s at 2x, got ${gained.toFixed(2)}`);
+    // 5.5s at 2x plays 11s of the title: 5.5s saved, less a tick not yet counted.
+    check(gained > 4.25 && gained < 6.25, `expected about 5.5s saved after 5.5s at 2x, got ${gained.toFixed(2)}`);
 
     await evaluate(`document.getElementById("v").pause()`);
     await sleep(300);

@@ -816,7 +816,8 @@
     const rate = video.playbackRate;
     if (!(rate > 1)) return;
 
-    speedSavedSecs += (elapsed / 1000) * (1 - 1 / rate);
+    // One second at 2x covers two seconds of the title, so one second is saved.
+    speedSavedSecs += (elapsed / 1000) * (rate - 1);
 
     // localStorage writes are disk writes; once every 15 seconds of watching is
     // plenty, and the unload paths flush whatever is still pending.
