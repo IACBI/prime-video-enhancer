@@ -48,7 +48,18 @@ try {
 
   const socket = await waitFor(() => /webview_devtools_remote_\d+/.exec(adb("shell", "cat", "/proc/net/unix"))?.[0], "the WebView inspection socket (is this an inspectable build?)");
   localPort = Number(adb("forward", "tcp:0", `localabstract:${socket}`));
-  const tabs = async () => fetch(`http://127.0.0.1:${localPort}/json`).then((response) => response.json());
+  // The inspection socket sometimes drops a request without an answer; ask again
+  // rather than wait for it.
+  const tabs = async () => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${localPort}/json`, { signal: AbortSignal.timeout(4000) });
+        return await response.json();
+      } catch (error) {
+        if (attempt === 5) throw new Error(`the WebView stopped answering: ${error.message}`);
+      }
+    }
+  };
   const page = () => tabs().then((list) => list.find((tab) => tab.type === "page"));
 
   async function session() {
@@ -65,7 +76,7 @@ try {
     const evaluate = (expression) => new Promise((resolve) => {
       const id = nextId++;
       pending.set(id, (result) => resolve(result?.result?.value));
-      ws.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression, returnByValue: true } }));
+      ws.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression, returnByValue: true, userGesture: true } }));
     });
     return { evaluate, close: () => ws.close() };
   }
@@ -93,6 +104,36 @@ try {
   const blocked = await navigate("https://example.com/");
   check(/primevideo\.com/.test(blocked), `an off-site navigation was not refused (now at ${blocked})`);
   console.log("PASS a navigation to a page that is not Amazon or Prime Video was refused");
+
+  // Android does not report a POST to the app's link rule, only to its request filter.
+  const formPost = `(() => {
+    const form = document.createElement("form");
+    form.method = "post"; form.action = "https://example.com/";
+    document.body.append(form); form.submit();
+  })()`;
+  const poster = await session();
+  await poster.evaluate(formPost);
+  poster.close();
+  await sleep(6000);
+  const posted = await session();
+  const shown = await posted.evaluate("location.href + ' ' + (document.body?.innerText ?? '').slice(0, 80)");
+  posted.close();
+  check(/^https:\/\/www\.primevideo\.com\//.test(shown), `a form sent the app off-site (now at ${shown})`);
+  console.log("PASS a form post to another site was refused");
+
+  // Android's own first-time fullscreen hint would take the key instead of the app.
+  adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed");
+  await waitFor(installed, "the controller before the fullscreen check");
+  const player = await session();
+  const before = await player.evaluate("location.href");
+  await player.evaluate("document.documentElement.requestFullscreen(), true");
+  await waitFor(() => player.evaluate("!!document.fullscreenElement"), "the page to go fullscreen", 10000);
+  await sleep(1500);
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await waitFor(() => player.evaluate("!document.fullscreenElement"), "Back to leave fullscreen", 10000);
+  check(await player.evaluate("location.href") === before, "Back left the page along with fullscreen");
+  player.close();
+  console.log("PASS Back leaves fullscreen and stays on the page");
 
   const amazon = await navigate("https://www.amazon.com/");
   check(/^https:\/\/www\.amazon\.com\//.test(amazon), `an Amazon page was refused (now at ${amazon})`);
