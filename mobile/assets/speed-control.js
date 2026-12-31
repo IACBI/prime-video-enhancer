@@ -51,6 +51,7 @@
   const SPEED_SAVED_SEC_KEY = "primeVideoSpeedControl.speedTimeSavedSecs";
   const AUTO_SKIP_KEY = "primeVideoSpeedControl.autoSkip";
   const SUBTITLE_LIFT_KEY = "primeVideoSpeedControl.subtitleLift";
+  const THEME_KEY = "primeVideoSpeedControl.theme";
   const TITLE_SPEEDS_KEY = "primeVideoSpeedControl.titleSpeeds";
 
   // Prime Video (and the Amazon storefronts that host it) address a title as
@@ -99,11 +100,43 @@
   const DEFAULT_SUBTITLE_COLOR = "#FFCC00";
   const PRESET_COLORS = [
     { id: "yellow", hex: "#FFCC00" },
-    { id: "gold", hex: "#FFD700" },
+    { id: "cream", hex: "#FFE8B8" },
     { id: "white", hex: "#FFFFFF" },
-    { id: "green", hex: "#00FF66" },
-    { id: "cyan", hex: "#00FFFF" },
+    { id: "green", hex: "#8BE59B" },
+    { id: "cyan", hex: "#7FE3EC" },
   ];
+  // Presets of earlier versions, mapped to the one that took their place, so a
+  // saved choice stays selected in the panel.
+  const REPLACED_COLORS = { "#FFD700": "#FFCC00", "#00FF66": "#8BE59B", "#00FFFF": "#7FE3EC" };
+
+  // Panel themes; the first is the default. `track` draws the outline of a
+  // switch that is off. The headless test holds every theme to WCAG contrast:
+  // 4.5:1 for text on any surface it is used on, 3:1 for control outlines.
+  const THEMES = [
+    { id: "amber", colors: {
+      surface: "#191613", raised: "#26221E", hover: "#332E28", press: "#403A33",
+      line: "rgba(255, 240, 214, 0.14)", text: "#ECE7DF", dim: "#B0A99D", track: "#867F74",
+      accent: "#F2C14E", "on-accent": "#221A06", scheme: "dark" } },
+    { id: "harbor", colors: {
+      surface: "#101B27", raised: "#1A2938", hover: "#233649", press: "#2D4358",
+      line: "rgba(200, 225, 255, 0.15)", text: "#E3EBF3", dim: "#A0B2C4", track: "#6F859B",
+      accent: "#7CC0EA", "on-accent": "#0A1925", scheme: "dark" } },
+    { id: "velvet", colors: {
+      surface: "#20131B", raised: "#2F1E28", hover: "#3D2834", press: "#4B3241",
+      line: "rgba(255, 215, 230, 0.15)", text: "#F1E6EA", dim: "#C3A9B4", track: "#957583",
+      accent: "#EDA0AF", "on-accent": "#2C1018", scheme: "dark" } },
+    { id: "forest", colors: {
+      surface: "#111C17", raised: "#1C2B23", hover: "#27392F", press: "#32473B",
+      line: "rgba(215, 255, 230, 0.14)", text: "#E4EEE7", dim: "#A3B9AB", track: "#6B8575",
+      accent: "#93CFA6", "on-accent": "#0C1E14", scheme: "dark" } },
+    { id: "daylight", colors: {
+      surface: "#E4E8EB", raised: "#F3F5F6", hover: "#FBFCFC", press: "#CDD5DB",
+      line: "rgba(20, 35, 50, 0.18)", text: "#1D262E", dim: "#4C5A66", track: "#6B7985",
+      accent: "#1D5F8C", "on-accent": "#FFFFFF", scheme: "light" } }
+  ];
+
+  const MIN_SUBTITLE_SIZE = 50;
+  const MAX_SUBTITLE_SIZE = 400;
 
   // How far captions can be raised, as a percentage of the picture's height.
   const MAX_SUBTITLE_LIFT = 40;
@@ -264,27 +297,35 @@
       off: "Off",
       size: "Size",
       sizeLabel: "Subtitle size, percent",
+      smaller: "Smaller subtitles",
+      larger: "Larger subtitles",
       backdrop: "Backdrop",
-      cycleBackdrop: "Cycle subtitle backdrop",
-      shadow: "Shadow",
+      backdropLabel: "Subtitle backdrop",
+      shadow: "Soft",
       solid: "Solid",
       none: "None",
       raise: "Raise",
       raiseLabel: "Raise subtitles, percent of the picture height",
-      pitch: "Pitch",
+      raiseLess: "Lower subtitles",
+      raiseMore: "Raise subtitles",
+      pitch: "Natural voices",
       pitchHint: "Keep voices at natural pitch. Turning this off makes speed changes smoother.",
       togglePitch: "Toggle pitch correction",
       autoSkip: "Auto-skip",
       autoSkipHint: "Press Skip intro and Next episode for you when Prime offers them.",
       toggleAutoSkip: "Toggle automatic skipping",
-      sleep: "Sleep",
+      sleep: "Sleep timer",
       sleepHint: "Pause playback after a set time.",
       sleepLabel: "Sleep timer",
-      skipIntro: "\u23ED\uFE0E Skip intro",
-      adsBlocked: (count, minutes, unit) => `${count} ads blocked · ${minutes}${unit} saved`,
+      theme: "Theme",
+      themes: { amber: "Amber", harbor: "Harbour", velvet: "Velvet", forest: "Forest", daylight: "Daylight" },
+      skipIntro: "Skip intro",
+      skipIntroHint: "Available when Prime Video shows a skip button.",
+      skippingAd: "Skipping an ad",
+      adsBlocked: (count, minutes, unit) => `${count} ads blocked, ${minutes}${unit} saved`,
       speedSaved: (duration) => `${duration} saved by speed`,
       units: { h: "h", m: "m", s: "s" },
-      colors: { yellow: "Yellow", gold: "Gold", white: "White", green: "Green", cyan: "Cyan" }
+      colors: { yellow: "Yellow", cream: "Cream", white: "White", green: "Green", cyan: "Cyan" }
     },
     tr: {
       launcherTitle: "Oynatma hızı ve altyazı kontrolleri",
@@ -299,28 +340,35 @@
       off: "Kapalı",
       size: "Boyut",
       sizeLabel: "Altyazı boyutu, yüzde",
+      smaller: "Altyazıyı küçült",
+      larger: "Altyazıyı büyüt",
       backdrop: "Arka plan",
-      cycleBackdrop: "Altyazı arka planını değiştir",
-      shadow: "Gölge",
-      solid: "Dolgu",
+      backdropLabel: "Altyazı arka planı",
+      shadow: "Hafif",
+      solid: "Dolu",
       none: "Yok",
-      raise: "Yükselt",
+      raise: "Yükseklik",
       raiseLabel: "Altyazıyı yükselt, görüntü yüksekliğinin yüzdesi",
-      pitch: "Perde",
+      raiseLess: "Altyazıyı indir",
+      raiseMore: "Altyazıyı yükselt",
+      pitch: "Doğal ses",
       pitchHint: "Sesler doğal tonunda kalsın. Kapatmak hız değişimlerini daha akıcı yapar.",
-      togglePitch: "Perde düzeltmesini aç/kapat",
+      togglePitch: "Doğal ses tonunu aç/kapat",
       autoSkip: "Otomatik atla",
       autoSkipHint: "Prime Girişi Atla / Sonraki Bölüm düğmesini gösterince sizin yerinize basar.",
       toggleAutoSkip: "Otomatik atlamayı aç/kapat",
-      sleep: "Uyku",
+      sleep: "Uyku zamanlayıcısı",
       sleepHint: "Belirli bir süre sonra oynatmayı duraklat.",
       sleepLabel: "Uyku zamanlayıcısı",
-      skipIntro: "\u23ED\uFE0E Girişi atla",
-      // Kept to one line at the panel's width; "saved" is carried by the line below.
-      adsBlocked: (count, minutes, unit) => `${count} reklam engellendi · ${minutes}${unit}`,
+      theme: "Tema",
+      themes: { amber: "Kehribar", harbor: "Liman", velvet: "Kadife", forest: "Orman", daylight: "Gündüz" },
+      skipIntro: "Girişi atla",
+      skipIntroHint: "Prime Video atlama düğmesini gösterdiğinde kullanılabilir.",
+      skippingAd: "Reklam geçiliyor",
+      adsBlocked: (count, minutes, unit) => `${count} reklam engellendi, ${minutes}${unit} kazanıldı`,
       speedSaved: (duration) => `Hızla ${duration} kazanıldı`,
-      units: { h: "sa", m: "dk", s: "sn" },
-      colors: { yellow: "Sarı", gold: "Altın", white: "Beyaz", green: "Yeşil", cyan: "Turkuaz" }
+      units: { h: " sa", m: " dk", s: " sn" },
+      colors: { yellow: "Sarı", cream: "Krem", white: "Beyaz", green: "Yeşil", cyan: "Turkuaz" }
     }
   };
 
@@ -411,6 +459,10 @@
   if (!/^#[0-9A-Fa-f]{6}$/.test(subtitleColor)) {
     subtitleColor = DEFAULT_SUBTITLE_COLOR;
   }
+  subtitleColor = REPLACED_COLORS[subtitleColor.toUpperCase()] || subtitleColor;
+
+  let themeId = readStored(THEME_KEY);
+  if (!THEMES.some((theme) => theme.id === themeId)) themeId = THEMES[0].id;
 
   let subtitleEnabled = readStored(SUBTITLE_ENABLED_KEY) !== "false";
   let subtitleSize = readStored(SUBTITLE_SIZE_KEY) || "150%";
@@ -714,11 +766,8 @@
   }
 
   function updateStatsDisplay() {
-    if (statsRow) {
-      statsRow.textContent =
-        `${L.adsBlocked(adsBlockedCount, Math.floor(adsTimeSavedSecs / 60), L.units.m)}\n` +
-        L.speedSaved(formatDuration(speedSavedSecs));
-    }
+    setText(adsStat, L.adsBlocked(adsBlockedCount, Math.floor(adsTimeSavedSecs / 60), L.units.m));
+    setText(speedStat, L.speedSaved(formatDuration(speedSavedSecs)));
   }
 
   // ── Time saved by speed ────────────────────────────────────────────────────
@@ -863,6 +912,10 @@
         z-index: 2147483640 !important;
         pointer-events: none !important;
         background: #000 !important;
+        display: grid !important;
+        place-items: center !important;
+        color: rgba(255, 255, 255, 0.6) !important;
+        font: 400 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important;
       }
     `;
     document.documentElement.appendChild(style);
@@ -881,6 +934,7 @@
     if (document.getElementById(AD_COVER_ID)) return; // Already showing
     const cover = document.createElement("div");
     cover.id = AD_COVER_ID;
+    cover.textContent = L.skippingAd;
     const container = video.closest(".webPlayerSDKContainer, .atvwebplayersdk-player-container, #player, .player") || video.parentElement || document.body;
     container.appendChild(cover);
   }
@@ -1677,15 +1731,18 @@
 
   function setSubtitleSize(val) {
     const pct = parseInt(val, 10);
-    if (!Number.isFinite(pct) || pct < 50 || pct > 400) return;
-    subtitleSize = pct + "%";
-    persist(SUBTITLE_SIZE_KEY, subtitleSize);
-    applySubtitleStyles();
+    if (Number.isFinite(pct)) {
+      subtitleSize = `${Math.min(MAX_SUBTITLE_SIZE, Math.max(MIN_SUBTITLE_SIZE, pct))}%`;
+      persist(SUBTITLE_SIZE_KEY, subtitleSize);
+      applySubtitleStyles();
+    }
+    // Also after a rejected or clamped entry: the field has to show what applies.
     scheduleUiSync();
   }
 
   function setSubtitleLift(val) {
     const pct = clampLift(val);
+    scheduleUiSync();
     if (pct === subtitleLift) return;
     subtitleLift = pct;
     persist(SUBTITLE_LIFT_KEY, String(pct));
@@ -1693,7 +1750,6 @@
     // non-zero, so the sheet itself has to be rebuilt, not just the tokens.
     ensureSubtitleStyle();
     applySubtitleStyles();
-    scheduleUiSync();
   }
 
   function setAutoSkip(enabled) {
@@ -1703,12 +1759,16 @@
     scheduleUiSync();
   }
 
-  function cycleSubtitleBg() {
-    if (subtitleBg === "shadow") subtitleBg = "solid";
-    else if (subtitleBg === "solid") subtitleBg = "transparent";
-    else subtitleBg = "shadow";
+  function setSubtitleBg(mode) {
+    subtitleBg = mode;
     persist(SUBTITLE_BG_KEY, subtitleBg);
     applySubtitleStyles();
+    scheduleUiSync();
+  }
+
+  function setTheme(id) {
+    themeId = id;
+    persist(THEME_KEY, themeId);
     scheduleUiSync();
   }
 
@@ -1721,6 +1781,11 @@
 
   // ── 7. Panel styles ────────────────────────────────────────────────────────
 
+  /** One theme's colours as custom properties, for the stylesheet below. */
+  function themeRules(theme) {
+    return Object.entries(theme.colors).map(([name, value]) => `--pvsc-${name}: ${value};`).join(" ");
+  }
+
   function ensureStyle() {
     if (document.getElementById(STYLE_ID)) {
       return;
@@ -1728,44 +1793,36 @@
 
     const style = document.createElement("style");
     style.id = STYLE_ID;
-    // Design note: this panel sits on top of a moving picture, so it borrows
-    // the one visual language that has always lived there — the broadcast
-    // caption block. Flat, opaque, hard-edged, one accent (CEA-608 caption
-    // yellow, which is also this app's default subtitle colour), and emphasis
-    // by inversion rather than by fill. There is deliberately no backdrop
-    // blur: it is a per-frame GPU cost over playing video, and on a low-end
-    // phone that is not decoration anyone is paying for.
+    // Design note: this panel sits on top of a moving picture, usually in a dark
+    // room. Surfaces are flat and opaque, large areas stay muted, and the accent
+    // is spent on one solid block, the speed marker; everything else that is
+    // "on" is smaller. There is deliberately no backdrop blur: it is a per-frame
+    // GPU cost over playing video.
     //
-    // Breakpoints change tokens only, never rules. That is what keeps the
-    // three layouts from turning back into a stack of !important overrides.
+    // Colours come only from THEMES and breakpoints change tokens rather than
+    // rules, so a theme or a layout never needs an override of its own.
     style.textContent = `
       #${ROOT_ID} {
-        --pvsc-ink: #0A0A0B;
-        --pvsc-ink-2: #17171A;
-        --pvsc-ink-3: #232328;
-        --pvsc-line: rgba(255, 255, 255, 0.14);
-        --pvsc-text: #F2F2F3;
-        --pvsc-dim: rgba(242, 242, 243, 0.64);
-        --pvsc-live: #FFCC00;
-        --pvsc-live-tint: rgba(255, 204, 0, 0.14);
-        --pvsc-press: #2E2E34;
-        --pvsc-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-        --pvsc-switch-w: 64px;
-        --pvsc-radius: 4px;
+        ${themeRules(THEMES[0])}
+        --pvsc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+        --pvsc-radius: 8px;
         --pvsc-gap: 8px;
-        --pvsc-ctl: 32px;
-        --pvsc-pad: 12px;
-        --pvsc-panel-w: 240px;
-        --pvsc-label: 10px;
-        --pvsc-body: 12px;
-        --pvsc-launcher-w: 76px;
+        --pvsc-ctl: 30px;
+        --pvsc-pad: 16px;
+        --pvsc-panel-w: 304px;
+        --pvsc-small: 12px;
+        --pvsc-body: 13px;
+        --pvsc-figure: 26px;
+        --pvsc-launcher-w: 78px;
         --pvsc-launcher-h: 34px;
         --pvsc-launcher-shift: 0px;
         --pvsc-launcher-shift-y: 0px;
-        --pvsc-swatch: 28px;
+        --pvsc-dot: 24px;
+        --pvsc-switch-w: 38px;
+        --pvsc-switch-h: 22px;
         --pvsc-col-template: minmax(0, 1fr);
+        --pvsc-divider: 1px;
         --pvsc-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-        --pvsc-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", "Roboto Mono", "Droid Sans Mono", monospace;
 
         position: fixed;
         top: 76px;
@@ -1775,11 +1832,15 @@
         color: var(--pvsc-text);
         font-family: var(--pvsc-font);
         font-size: var(--pvsc-body);
-        line-height: 1.2;
+        font-weight: 400;
+        line-height: 1.3;
+        letter-spacing: normal;
+        text-transform: none;
         pointer-events: auto;
-        transition: opacity 220ms ease;
+        transition: opacity 240ms ease;
       }
-      #${ROOT_ID}, #${ROOT_ID} * {
+      ${THEMES.slice(1).map((theme) => `#${ROOT_ID}[data-pvsc-theme="${theme.id}"] { ${themeRules(theme)} }`).join("\n      ")}
+      #${ROOT_ID}, #${ROOT_ID} *, #${ROOT_ID} *::before, #${ROOT_ID} *::after {
         box-sizing: border-box;
       }
       #${ROOT_ID}.pvsc-hidden {
@@ -1800,260 +1861,328 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 5px;
+        gap: 7px;
         /* Fixed width, not min-width. The label swings between "1x" and
            "1.25x", and a growing button used to force a re-clamp — a synchronous
            layout, inside the click handler, on the same task as the rate write.
            Tabular figures plus a fixed box means the width never changes. */
         width: var(--pvsc-launcher-w);
         height: var(--pvsc-launcher-h);
+        margin: 0;
         padding: 0;
         color: var(--pvsc-text);
-        font-family: var(--pvsc-mono);
+        font-family: var(--pvsc-font);
         font-size: var(--pvsc-body);
         font-weight: 600;
         font-variant-numeric: tabular-nums;
-        background: rgba(10, 10, 11, 0.72);
+        background: var(--pvsc-surface);
         border: 1px solid var(--pvsc-line);
-        border-radius: var(--pvsc-radius);
+        border-radius: 999px;
         cursor: grab;
         user-select: none;
         /* Required for pointer-event dragging on touch: without it the browser
            claims the gesture for panning and fires pointercancel. */
         touch-action: none;
         transform: translate(var(--pvsc-launcher-shift), var(--pvsc-launcher-shift-y));
-        transition: transform 140ms var(--pvsc-ease),
-                    background 160ms ease, border-color 160ms ease;
+        transition: transform 240ms var(--pvsc-ease),
+                    background-color 160ms ease, border-color 160ms ease, color 160ms ease;
       }
       .pvsc-launcher:active { cursor: grabbing; }
-      /* Focus used to be shown only as a slightly darker fill, which is not
-         visible against a dark scene. Same ring as every control in the panel. */
       .pvsc-launcher:focus-visible {
-        outline: 2px solid var(--pvsc-live);
+        outline: 2px solid var(--pvsc-accent);
         outline-offset: 2px;
       }
       #${ROOT_ID}.pvsc-menu-open .pvsc-launcher {
-        background: var(--pvsc-ink);
-        border-color: rgba(255, 255, 255, 0.28);
+        border-color: var(--pvsc-accent);
       }
-      .pvsc-launcher-dot {
-        font-size: 11px;
-        line-height: 1;
+      .pvsc-launcher span {
+        display: block;
+      }
+      .pvsc-launcher .pvsc-launcher-dot {
+        width: 9px;
+        height: 9px;
+        background: var(--pvsc-dot-fill);
+        border: 1px solid var(--pvsc-dot-edge);
+        border-radius: 50%;
+        transition: background-color 160ms ease, border-color 160ms ease;
       }
 
       /* ── Panel shell ──────────────────────────────────────────────────── */
+      /* Always laid out and hidden with visibility, not display: a transition
+         can then run in both directions, and the panel can be measured and
+         placed before it is shown. placePanel() supplies the coordinates. */
       .pvsc-panel {
         position: absolute;
-        top: calc(100% + 8px);
-        right: 0;
-        display: none;
+        left: var(--pvsc-panel-x, auto);
+        top: var(--pvsc-panel-y, calc(100% + 8px));
+        display: flex;
         flex-direction: column;
         gap: var(--pvsc-gap);
         width: var(--pvsc-panel-w);
+        max-height: var(--pvsc-panel-max-h, calc(100vh - 16px));
         padding: var(--pvsc-pad);
-        background: var(--pvsc-ink);
+        color-scheme: var(--pvsc-scheme);
+        background: var(--pvsc-surface);
         border: 1px solid var(--pvsc-line);
-        border-radius: var(--pvsc-radius);
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
-        max-height: calc(100vh - 24px);
+        border-radius: 14px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
         overflow-y: auto;
         overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: var(--pvsc-track) transparent;
+        visibility: hidden;
+        opacity: 0;
+        transform: scale(0.97);
+        transform-origin: var(--pvsc-panel-origin, top right);
+        /* Closing is quicker than opening. Opacity and transform only, so both
+           stay on the compositor over playing video. */
+        transition: opacity 120ms ease-out, transform 120ms ease-out,
+                    visibility 0s linear 120ms,
+                    background-color 160ms ease, border-color 160ms ease;
       }
       #${ROOT_ID}.pvsc-menu-open .pvsc-panel {
-        display: flex;
-        animation: pvsc-panel-in 140ms var(--pvsc-ease);
-      }
-      /* The panel toggles display, which a transition cannot follow, so a short
-         entry keyframe keeps it from popping in. Opacity and transform only, so
-         it stays on the compositor over playing video. */
-      @keyframes pvsc-panel-in {
-        from { opacity: 0; transform: translateY(-4px); }
-        to { opacity: 1; transform: none; }
-      }
-      @keyframes pvsc-sheet-in {
-        from { opacity: 0; transform: translateY(16px); }
-        to { opacity: 1; transform: none; }
-      }
-      .pvsc-eyebrow {
-        font-size: var(--pvsc-label);
-        font-weight: 700;
-        letter-spacing: 0.09em;
-        text-transform: uppercase;
-        color: var(--pvsc-dim);
+        visibility: visible;
+        opacity: 1;
+        transform: none;
+        transition: opacity 160ms ease-out, transform 220ms var(--pvsc-ease),
+                    visibility 0s,
+                    background-color 160ms ease, border-color 160ms ease;
       }
       .pvsc-rule {
+        width: 100%;
         height: 1px;
-        margin: 0;
+        margin: 4px 0;
         border: 0;
         background: var(--pvsc-line);
+        flex-shrink: 0;
       }
-      .pvsc-head {
+      .pvsc-cols {
+        display: grid;
+        grid-template-columns: var(--pvsc-col-template);
+        column-gap: 24px;
+        row-gap: var(--pvsc-gap);
+        align-items: start;
+      }
+      .pvsc-col {
         display: flex;
-        align-items: center;
-        justify-content: space-between;
+        flex-direction: column;
         gap: var(--pvsc-gap);
+        min-width: 0;
       }
+      /* Stacked columns get the rule that separates them; side by side the gap
+         between them does that job, so those layouts set the token to 0. */
+      .pvsc-col + .pvsc-col {
+        border-top: var(--pvsc-divider) solid var(--pvsc-line);
+        margin-top: calc(var(--pvsc-divider) * 4);
+        padding-top: calc(var(--pvsc-divider) * 11);
+      }
+      /* Every row is the same grid: label on the left edge, control on the
+         right, so the eye runs down two straight lines. */
       .pvsc-row {
         display: flex;
         align-items: center;
-        gap: 6px;
+        justify-content: space-between;
+        gap: 10px;
+        min-height: var(--pvsc-ctl);
       }
       .pvsc-label {
-        font-size: var(--pvsc-label);
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--pvsc-dim);
-        flex-shrink: 0;
-      }
-      /* Beside a switch the label may wrap rather than push the switch out of
-         a narrow column ("Otomatik atla" in the landscape side sheet). */
-      .pvsc-row-switch > .pvsc-label {
-        flex-shrink: 1;
         min-width: 0;
-        line-height: 1.15;
+        color: var(--pvsc-dim);
       }
+      .pvsc-label.pvsc-heading {
+        color: var(--pvsc-text);
+        font-weight: 600;
+      }
+      .pvsc-row-switch { cursor: pointer; }
 
       /* ── Shared control chrome ────────────────────────────────────────── */
       .pvsc-panel button,
       .pvsc-panel input {
+        min-width: 0;
         height: var(--pvsc-ctl);
+        margin: 0;
+        padding: 0 10px;
         color: var(--pvsc-text);
         font-family: var(--pvsc-font);
         font-size: var(--pvsc-body);
-        background: var(--pvsc-ink-2);
-        border: 1px solid var(--pvsc-line);
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: normal;
+        text-transform: none;
+        background: var(--pvsc-raised);
+        border: 0;
         border-radius: var(--pvsc-radius);
+        box-shadow: none;
         cursor: pointer;
         user-select: none;
-        transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+        transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
       }
       .pvsc-panel button:active {
         background: var(--pvsc-press);
       }
       .pvsc-panel button:focus-visible,
       .pvsc-panel input:focus-visible {
-        outline: 2px solid var(--pvsc-live);
-        outline-offset: 1px;
+        outline: 2px solid var(--pvsc-accent);
+        outline-offset: 2px;
       }
 
-      /* ── Speed: stepper + rail ────────────────────────────────────────── */
-      .pvsc-stepper {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-      }
-      .pvsc-stepper button {
-        width: var(--pvsc-ctl);
-        flex-shrink: 0;
-        font-size: 15px;
-        font-weight: 700;
-        line-height: 1;
+      /* ── Speed ────────────────────────────────────────────────────────── */
+      .pvsc-speed {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
       }
       .pvsc-readout {
-        min-width: 52px;
-        text-align: center;
-        font-family: var(--pvsc-mono);
-        font-size: var(--pvsc-body);
-        font-weight: 700;
+        display: block;
+        color: var(--pvsc-text);
+        font-size: var(--pvsc-figure);
+        font-weight: 600;
         font-variant-numeric: tabular-nums;
-        color: var(--pvsc-live);
+        letter-spacing: -0.02em;
+        line-height: 1;
+      }
+      .pvsc-stepper {
+        display: flex;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .pvsc-panel .pvsc-step {
+        width: calc(var(--pvsc-ctl) + 8px);
+        padding: 0;
+        font-size: 17px;
+        line-height: 1;
       }
       .pvsc-rail {
         position: relative;
         display: grid;
         grid-template-columns: repeat(6, 1fr);
-        gap: 2px;
-        padding: 2px;
-        background: var(--pvsc-ink-2);
-        border: 1px solid var(--pvsc-line);
-        border-radius: var(--pvsc-radius);
+        padding: 3px;
+        background: var(--pvsc-raised);
+        border-radius: 10px;
       }
-      /* The signature element: emphasis by inversion, the way a caption block
-         marks emphasis, on a strip that reads as a transport control. */
       .pvsc-rail-marker {
         position: absolute;
-        top: 2px;
+        top: 3px;
         left: 0;
-        height: calc(100% - 4px);
-        background: var(--pvsc-live);
-        border-radius: 2px;
+        height: calc(100% - 6px);
+        background: var(--pvsc-accent);
+        border-radius: 7px;
         opacity: 0;
         pointer-events: none;
-        transition: transform 140ms var(--pvsc-ease),
-                    width 140ms var(--pvsc-ease),
-                    opacity 120ms ease;
+        transition: transform 260ms var(--pvsc-ease),
+                    opacity 160ms ease, background-color 160ms ease;
       }
       /* Set for the frame the marker reappears in, so it lands on the current
          stop instead of sliding in from wherever it was last left. */
       .pvsc-rail-marker.pvsc-snap {
         transition: none;
       }
-      .pvsc-rail button {
+      .pvsc-panel .pvsc-rail button {
         position: relative;
         z-index: 1;
-        height: calc(var(--pvsc-ctl) - 4px);
-        padding: 0 2px;
-        font-family: var(--pvsc-mono);
-        font-size: var(--pvsc-body);
-        font-variant-numeric: tabular-nums;
+        padding: 0;
         background: transparent;
-        border: 0;
-        border-radius: 2px;
+        border-radius: 7px;
       }
-      .pvsc-rail button.pvsc-on {
-        color: var(--pvsc-ink);
-        font-weight: 700;
-        background: transparent;
+      .pvsc-panel .pvsc-rail button.pvsc-on {
+        color: var(--pvsc-on-accent);
+        font-weight: 600;
       }
 
-      /* ── Subtitles ────────────────────────────────────────────────────── */
-      /* A fixed minimum keeps On/Off (and Açık/Kapalı) from changing the
-         button's width, and margin-left:auto pins every switch to the same
-         right edge whatever its label's length. Solid inversion is kept for
-         the speed rail alone: a switch that is on is tinted, so three of them
-         on at once no longer outshout the selection that matters most. */
+      /* ── Switches ─────────────────────────────────────────────────────── */
+      /* The button keeps the full control height as its hit area; the track and
+         knob are drawn inside it. */
       .pvsc-panel .pvsc-switch {
-        min-width: var(--pvsc-switch-w);
-        margin-left: auto;
-        padding: 0 10px;
-        color: var(--pvsc-dim);
-        font-size: var(--pvsc-label);
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-      }
-      .pvsc-panel .pvsc-switch.pvsc-on {
-        color: var(--pvsc-live);
-        background: var(--pvsc-live-tint);
-        border-color: var(--pvsc-live);
-      }
-      .pvsc-swatches {
-        display: grid;
-        grid-template-columns: repeat(5, 1fr);
-        gap: 6px;
-      }
-      /* Scoped through .pvsc-panel so it outranks the shared button chrome
-         above, which would otherwise force the swatch to the control height. */
-      .pvsc-panel .pvsc-swatch {
-        width: 100%;
-        height: var(--pvsc-swatch);
+        position: relative;
+        width: var(--pvsc-switch-w);
         padding: 0;
-        border: 1px solid rgba(0, 0, 0, 0.35);
+        background: transparent;
+        flex-shrink: 0;
+      }
+      .pvsc-panel .pvsc-switch::before,
+      .pvsc-panel .pvsc-switch::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        border-radius: 999px;
+      }
+      .pvsc-panel .pvsc-switch::before {
+        width: 100%;
+        height: var(--pvsc-switch-h);
+        margin-top: calc(var(--pvsc-switch-h) / -2);
+        background: transparent;
+        border: 2px solid var(--pvsc-track);
+        transition: background-color 180ms ease, border-color 180ms ease;
+      }
+      .pvsc-panel .pvsc-switch::after {
+        width: calc(var(--pvsc-switch-h) - 10px);
+        height: calc(var(--pvsc-switch-h) - 10px);
+        margin: calc((var(--pvsc-switch-h) - 10px) / -2) 0 0 5px;
+        background: var(--pvsc-track);
+        transition: transform 220ms var(--pvsc-ease), background-color 180ms ease;
+      }
+      .pvsc-panel .pvsc-switch.pvsc-on::before {
+        background: var(--pvsc-accent);
+        border-color: var(--pvsc-accent);
+      }
+      .pvsc-panel .pvsc-switch.pvsc-on::after {
+        background: var(--pvsc-on-accent);
+        transform: translateX(calc(var(--pvsc-switch-w) - var(--pvsc-switch-h)));
+      }
+
+      /* ── Colour dots: subtitle colours and themes ─────────────────────── */
+      /* Each button is 5px wider than its dot on either side; the negative
+         margin puts the outer dots, not that padding, on the panel's edges. */
+      .pvsc-dots {
+        display: flex;
+        justify-content: space-between;
+        margin: 0 -5px;
+      }
+      .pvsc-panel .pvsc-swatch,
+      .pvsc-panel .pvsc-theme {
+        display: grid;
+        place-items: center;
+        width: calc(var(--pvsc-dot) + 10px);
+        padding: 0;
+        background: transparent;
+        border-radius: 999px;
+      }
+      .pvsc-dot {
+        display: block;
+        width: var(--pvsc-dot);
+        height: var(--pvsc-dot);
+        background-origin: border-box;
+        border: 1px solid var(--pvsc-line);
+        border-radius: 50%;
+        transition: box-shadow 160ms ease;
+      }
+      .pvsc-panel .pvsc-theme { width: calc(var(--pvsc-dot) + 6px); }
+      .pvsc-theme .pvsc-dot {
+        width: calc(var(--pvsc-dot) - 4px);
+        height: calc(var(--pvsc-dot) - 4px);
+      }
+      /* A gap of panel colour, then a ring in the text colour: visible around
+         every swatch, whichever theme is behind it. */
+      .pvsc-on > .pvsc-dot {
+        box-shadow: 0 0 0 2px var(--pvsc-surface), 0 0 0 4px var(--pvsc-text);
+      }
+
+      /* ── Number fields ────────────────────────────────────────────────── */
+      .pvsc-field {
+        display: flex;
+        align-items: center;
+        background: var(--pvsc-raised);
         border-radius: var(--pvsc-radius);
-        transition: box-shadow 120ms ease;
+        flex-shrink: 0;
       }
-      /* A gap of panel ink, then a white ring. The old yellow ring all but
-         vanished around the yellow and gold swatches, the two most chosen. */
-      .pvsc-panel .pvsc-swatch.pvsc-on {
-        box-shadow: 0 0 0 2px var(--pvsc-ink), 0 0 0 4px var(--pvsc-text);
-      }
-      .pvsc-size-input {
-        flex: 1;
-        min-width: 0;
-        padding: 0 4px;
-        font-family: var(--pvsc-mono);
-        font-variant-numeric: tabular-nums;
-        text-align: center;
+      .pvsc-panel .pvsc-size-input {
+        width: 34px;
+        padding: 0;
+        text-align: right;
+        cursor: text;
         -moz-appearance: textfield;
       }
       .pvsc-size-input::-webkit-outer-spin-button,
@@ -2061,83 +2190,97 @@
         -webkit-appearance: none;
         margin: 0;
       }
-      .pvsc-value-btn {
-        flex: 1;
-        min-width: 0;
-        padding: 0 8px;
+      .pvsc-unit {
+        width: 20px;
+        padding-left: 2px;
+        color: var(--pvsc-dim);
+      }
+
+      /* ── Choices and actions ──────────────────────────────────────────── */
+      .pvsc-segments {
+        display: flex;
+        background: var(--pvsc-raised);
+        border-radius: var(--pvsc-radius);
+        flex-shrink: 0;
+      }
+      .pvsc-panel .pvsc-segments button {
+        background: transparent;
+        color: var(--pvsc-dim);
+      }
+      .pvsc-panel .pvsc-segments button.pvsc-on {
+        color: var(--pvsc-text);
+        background: var(--pvsc-press);
+      }
+      .pvsc-panel .pvsc-value-btn {
+        min-width: 76px;
       }
       .pvsc-panel .pvsc-value-btn.pvsc-on {
-        color: var(--pvsc-live);
-        background: var(--pvsc-live-tint);
-        border-color: var(--pvsc-live);
+        color: var(--pvsc-accent);
+      }
+      .pvsc-panel .pvsc-skip {
+        width: 100%;
+      }
+      .pvsc-panel .pvsc-skip:disabled {
+        color: var(--pvsc-dim);
+        cursor: default;
+      }
+      .pvsc-stats {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        column-gap: 16px;
+        color: var(--pvsc-dim);
+        font-size: var(--pvsc-small);
+        font-variant-numeric: tabular-nums;
       }
 
       /* Hover only where the pointer can hover. On touch a tapped button kept
          its hover fill until the next tap elsewhere, which read as stuck. */
       @media (hover: hover) {
         .pvsc-launcher:hover {
-          background: var(--pvsc-ink);
-          border-color: rgba(255, 255, 255, 0.28);
+          background: var(--pvsc-raised);
         }
-        .pvsc-panel button:hover {
-          background: var(--pvsc-ink-3);
+        .pvsc-panel button:not(:disabled):hover {
+          background: var(--pvsc-hover);
         }
-        .pvsc-panel .pvsc-rail button:hover {
-          background: rgba(255, 255, 255, 0.07);
+        .pvsc-panel .pvsc-segments button:hover {
+          color: var(--pvsc-text);
         }
-        .pvsc-panel .pvsc-rail button.pvsc-on:hover {
+        .pvsc-panel .pvsc-segments button.pvsc-on:hover {
+          background: var(--pvsc-press);
+        }
+        .pvsc-panel .pvsc-rail button.pvsc-on:hover,
+        .pvsc-panel .pvsc-switch:hover {
           background: transparent;
-        }
-        .pvsc-panel .pvsc-switch.pvsc-on:hover,
-        .pvsc-panel .pvsc-value-btn.pvsc-on:hover {
-          background: rgba(255, 204, 0, 0.22);
-        }
-        .pvsc-panel .pvsc-swatch:hover {
-          box-shadow: 0 0 0 2px var(--pvsc-ink), 0 0 0 4px rgba(255, 255, 255, 0.35);
-        }
-        .pvsc-panel .pvsc-swatch.pvsc-on:hover {
-          box-shadow: 0 0 0 2px var(--pvsc-ink), 0 0 0 4px var(--pvsc-text);
         }
       }
 
-      /* ── Actions ──────────────────────────────────────────────────────── */
-      .pvsc-col {
-        display: flex;
-        flex-direction: column;
-        gap: var(--pvsc-gap);
-        min-width: 0;
-      }
-      .pvsc-cols {
-        display: grid;
-        grid-template-columns: var(--pvsc-col-template);
-        gap: var(--pvsc-gap);
-        align-items: start;
-      }
-      .pvsc-skip {
-        width: 100%;
-        padding: 0 8px;
-      }
-      .pvsc-stats {
-        font-family: var(--pvsc-mono);
-        font-size: var(--pvsc-label);
-        font-variant-numeric: tabular-nums;
-        color: var(--pvsc-dim);
-        text-align: center;
-        white-space: pre-line;
+      /* ══ Short desktop window: two columns instead of a scrollbar ══════ */
+      @media (max-height: 640px) and (min-width: 769px) {
+        #${ROOT_ID} {
+          --pvsc-panel-w: 560px;
+          --pvsc-divider: 0px;
+          --pvsc-col-template: minmax(0, 1fr) minmax(0, 1fr);
+        }
+        .pvsc-stats { grid-column: 1 / -1; }
       }
 
       /* ══ Touch: bigger targets, panel becomes a sheet ══════════════════ */
       @media ${TOUCH_QUERY} {
         #${ROOT_ID} {
           --pvsc-ctl: 44px;
-          --pvsc-gap: 10px;
+          --pvsc-gap: 4px;
           --pvsc-pad: 16px;
-          --pvsc-label: 11px;
-          --pvsc-body: 14px;
-          --pvsc-launcher-w: 84px;
+          --pvsc-small: 13px;
+          --pvsc-body: 15px;
+          --pvsc-figure: 30px;
+          --pvsc-launcher-w: 88px;
           --pvsc-launcher-h: 44px;
-          --pvsc-swatch: 40px;
-          --pvsc-switch-w: 76px;
+          --pvsc-dot: 30px;
+          --pvsc-switch-w: 46px;
+          --pvsc-switch-h: 26px;
+          --pvsc-col-template: minmax(0, 1fr);
+          --pvsc-divider: 1px;
         }
         /* On touch there is no hover to bring the control back, and a tap that
            passes through to the player toggles Prime's own overlay instead. So
@@ -2146,63 +2289,81 @@
           opacity: 0.32;
           pointer-events: auto;
         }
-        .pvsc-launcher {
-          background: rgba(10, 10, 11, 0.82);
-          border-color: rgba(255, 255, 255, 0.24);
-          box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
-        }
         .pvsc-panel {
           position: fixed;
           inset: auto 0 0 0;
           width: 100%;
           max-width: 100%;
-          max-height: 82vh;
-          border-radius: 12px 12px 0 0;
-          border-bottom: 0;
+          max-height: 88vh;
+          border-radius: 18px 18px 0 0;
+          border-width: 1px 0 0 0;
           padding-bottom: max(var(--pvsc-pad), env(safe-area-inset-bottom, 0px));
           padding-left: max(var(--pvsc-pad), env(safe-area-inset-left, 0px));
           padding-right: max(var(--pvsc-pad), env(safe-area-inset-right, 0px));
-          box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.75);
+          box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.5);
+          opacity: 1;
+          transform: translateY(100%);
+          transition: transform 200ms ease-in, visibility 0s linear 200ms,
+                      background-color 160ms ease, border-color 160ms ease;
         }
         #${ROOT_ID}.pvsc-menu-open .pvsc-panel {
-          animation-name: pvsc-sheet-in;
-          animation-duration: 180ms;
+          transition: transform 320ms var(--pvsc-ease), visibility 0s,
+                      background-color 160ms ease, border-color 160ms ease;
         }
+        .pvsc-panel .pvsc-size-input { width: 40px; }
+        .pvsc-unit { width: 24px; }
       }
 
       /* ══ Touch landscape: side sheet, two columns, no scrolling ════════ */
       @media (pointer: coarse) and (orientation: landscape),
              (hover: none) and (orientation: landscape),
              (max-width: 768px) and (orientation: landscape) {
-        /* Sized against the real thing: on a 724x332 WebView the panel comes to
-           313px, leaving ~19px of slack. Going a step further (44px controls)
-           measured 325px, which is inside the viewport but too tight to absorb
-           a font or content change. */
+        /* Sized for a 724x332 WebView, where every row has to fit at once. */
         #${ROOT_ID} {
-          --pvsc-ctl: 42px;
-          --pvsc-gap: 7px;
-          --pvsc-pad: 12px;
-          --pvsc-body: 13px;
-          --pvsc-swatch: 36px;
-          --pvsc-panel-w: min(440px, 58vw);
-          --pvsc-col-template: 1.35fr 1fr;
+          --pvsc-ctl: 40px;
+          --pvsc-gap: 2px;
+          --pvsc-pad: 14px;
+          --pvsc-small: 12px;
+          --pvsc-body: 14px;
+          --pvsc-figure: 24px;
+          --pvsc-dot: 26px;
+          --pvsc-panel-w: min(560px, 74vw);
+          --pvsc-divider: 0px;
+          --pvsc-col-template: minmax(0, 1.08fr) minmax(0, 1fr);
         }
         .pvsc-panel {
           left: auto;
           width: var(--pvsc-panel-w);
           max-width: var(--pvsc-panel-w);
-          /* Two columns is what makes this fit. The single-column sheet needed
-             ~440px of height in a 360px-tall viewport, so it always scrolled —
-             on the axis a phone in landscape has least of. */
-          max-height: calc(100vh - 16px);
-          border-radius: 12px 0 0 0;
+          max-height: 100vh;
+          padding-top: 10px;
+          padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+          border-radius: 18px 0 0 0;
+          border-width: 1px 0 0 1px;
+          transform: translateX(100%);
         }
+        /* The figure, the stepper and the rail share one line here. */
+        .pvsc-speed {
+          flex-direction: row;
+          align-items: center;
+          gap: 14px;
+        }
+        .pvsc-speed .pvsc-row { gap: 8px; flex-shrink: 0; }
+        .pvsc-speed .pvsc-readout { min-width: 68px; }
+        .pvsc-rail { flex: 1; min-width: 0; }
+        .pvsc-panel .pvsc-rail button { height: calc(var(--pvsc-ctl) - 6px); }
+        .pvsc-rule { margin: 2px 0; }
+        .pvsc-cols { column-gap: 20px; }
+        .pvsc-stats { grid-column: 1 / -1; margin-top: 2px; }
+        .pvsc-panel .pvsc-segments button { padding: 0 8px; }
       }
 
       @media (prefers-reduced-motion: reduce) {
         #${ROOT_ID} *,
+        #${ROOT_ID} *::before,
+        #${ROOT_ID} *::after,
         #${ROOT_ID} {
-          transition-duration: 0ms !important;
+          transition: none !important;
           animation: none !important;
         }
       }
@@ -2228,6 +2389,8 @@
   /** Typing in the panel must not reach the page's own hotkeys or tap handlers. */
   function bindNumberInput(input, apply) {
     input.addEventListener("change", () => apply(input.value));
+    // The sync leaves a focused field alone, so catch it up once it is left.
+    input.addEventListener("blur", scheduleUiSync);
     input.addEventListener("keydown", (event) => {
       event.stopPropagation(); // prevent global hotkeys from firing while typing
       if (event.key === "Enter") { apply(input.value); input.blur(); }
@@ -2246,6 +2409,9 @@
       event.preventDefault();
       event.stopPropagation();
       onClick();
+      // A mouse click leaves focus on the button, where the next press of Space
+      // would repeat it instead of pausing the video. Keyboard clicks report 0.
+      if (event.detail > 0) button.blur();
       showControls();
     });
     return button;
@@ -2452,64 +2618,81 @@
     });
   }
 
-  function syncUi() {
-    launcherValue.textContent = format(speed);
-    if (subtitleEnabled) {
-      launcherDot.textContent = "●";
-      launcherDot.style.color = subtitleColor;
-    } else {
-      launcherDot.textContent = "○";
-      launcherDot.style.color = "rgba(255,255,255,0.4)";
-    }
+  /** Marks a button as the chosen one, or not, for the eye and for a screen reader. */
+  function setPressed(button, on) {
+    if (button.getAttribute("aria-pressed") === String(on)) return;
+    button.classList.toggle("pvsc-on", on);
+    button.setAttribute("aria-pressed", String(on));
+  }
 
-    readout.textContent = format(speed);
+  /** The sync runs every second while the panel is open; most texts have not changed. */
+  function setText(element, text) {
+    if (element.textContent !== text) element.textContent = text;
+  }
+
+  /**
+   * Shows a new speed, letting the figure settle in from the side it came from:
+   * from below when it went up, from above when it went down.
+   */
+  function showSpeed() {
+    const text = format(speed);
+    if (readout.textContent === text) return;
+    readout.textContent = text;
+    launcherValue.textContent = text;
+
+    const rose = speed > shownSpeed;
+    shownSpeed = speed;
+    speedAnimation?.cancel();
+    speedAnimation = null;
+    const figure = isMenuOpen ? readout : launcherValue;
+    if (matchQuery("(prefers-reduced-motion: reduce)") || typeof figure.animate !== "function") return;
+    speedAnimation = figure.animate(
+      [{ opacity: 0.35, transform: `translateY(${rose ? 5 : -5}px)` }, { opacity: 1, transform: "none" }],
+      { duration: 180, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+    );
+  }
+
+  let shownSpeed = speed;
+  let speedAnimation = null;
+
+  function syncUi() {
+    if (root.getAttribute("data-pvsc-theme") !== themeId) root.setAttribute("data-pvsc-theme", themeId);
+    showSpeed();
+    setToken("--pvsc-dot-fill", subtitleEnabled ? subtitleColor : "transparent");
+    setToken("--pvsc-dot-edge", subtitleEnabled ? "var(--pvsc-line)" : "var(--pvsc-track)");
 
     for (const stop of stopButtons) {
-      const value = Number(stop.getAttribute("data-speed"));
-      const on = Math.abs(value - speed) < 0.001;
-      stop.classList.toggle("pvsc-on", on);
-      stop.setAttribute("aria-pressed", String(on));
+      setPressed(stop, Math.abs(Number(stop.getAttribute("data-speed")) - speed) < 0.001);
     }
     updateRailMarker();
 
-    subtitleSwitch.textContent = subtitleEnabled ? L.on : L.off;
-    subtitleSwitch.classList.toggle("pvsc-on", subtitleEnabled);
-    subtitleSwitch.setAttribute("aria-pressed", String(subtitleEnabled));
+    setPressed(subtitleSwitch, subtitleEnabled);
+    setPressed(pitchSwitch, preservePitch);
+    setPressed(autoSkipSwitch, autoSkipEnabled);
 
-    pitchSwitch.textContent = preservePitch ? L.on : L.off;
-    pitchSwitch.classList.toggle("pvsc-on", preservePitch);
-    pitchSwitch.setAttribute("aria-pressed", String(preservePitch));
-
-    autoSkipSwitch.textContent = autoSkipEnabled ? L.on : L.off;
-    autoSkipSwitch.classList.toggle("pvsc-on", autoSkipEnabled);
-    autoSkipSwitch.setAttribute("aria-pressed", String(autoSkipEnabled));
-
-    sleepButton.textContent = sleepLabel();
+    setText(sleepButton, sleepLabel());
     sleepButton.classList.toggle("pvsc-on", sleepDeadline > 0);
 
-    if (liftInput.value !== String(subtitleLift) && document.activeElement !== liftInput) {
-      liftInput.value = String(subtitleLift);
+    for (const [input, value] of [[sizeInput, parseInt(subtitleSize, 10) || 150], [liftInput, subtitleLift]]) {
+      if (input.value !== String(value) && document.activeElement !== input) input.value = String(value);
     }
 
-    const pct = parseInt(subtitleSize, 10);
-    if (Number.isFinite(pct) && sizeInput.value !== String(pct) && document.activeElement !== sizeInput) {
-      sizeInput.value = String(pct);
+    for (const button of bgButtons) {
+      setPressed(button, button.getAttribute("data-backdrop") === subtitleBg);
     }
-
-    let backdropText = L.shadow;
-    if (subtitleBg === "solid") backdropText = L.solid;
-    else if (subtitleBg === "transparent") backdropText = L.none;
-    bgButton.textContent = backdropText;
-
     for (const swatch of swatchButtons) {
-      const colorVal = swatch.getAttribute("data-color");
-      const on = subtitleEnabled && colorVal.toLowerCase() === subtitleColor.toLowerCase();
-      swatch.classList.toggle("pvsc-on", on);
-      swatch.setAttribute("aria-pressed", String(on));
+      setPressed(swatch, subtitleEnabled && swatch.getAttribute("data-color").toLowerCase() === subtitleColor.toLowerCase());
+    }
+    for (const button of themeButtons) {
+      setPressed(button, button.getAttribute("data-theme") === themeId);
+    }
+
+    if (isMenuOpen) {
+      skipButton.disabled = ![...document.querySelectorAll(AUTO_SKIP_SELECTOR)].some(isVisible);
     }
 
     updateStatsDisplay();
-    updateLauncherShift();
+    placePanel();
   }
 
   function updateRailMarker() {
@@ -2526,13 +2709,16 @@
       railMarker.style.opacity = "0";
       return;
     }
+    const target = `translateX(${stop.offsetLeft}px)`;
+    const width = `${stop.offsetWidth}px`;
     const reappearing = railMarker.style.opacity !== "1";
+    if (!reappearing && railMarker.style.transform === target && railMarker.style.width === width) return;
     railMarker.classList.toggle("pvsc-snap", reappearing);
     // offsetLeft and `left: 0` are both resolved against the offsetParent's
     // padding edge — the rail is position:relative, so the two share an origin
     // and the offset can be used as the translation directly.
-    railMarker.style.width = `${stop.offsetWidth}px`;
-    railMarker.style.transform = `translateX(${stop.offsetLeft}px)`;
+    railMarker.style.width = width;
+    railMarker.style.transform = target;
     railMarker.style.opacity = "1";
     if (reappearing) {
       // Commit the snapped position before transitions come back on.
@@ -2541,50 +2727,93 @@
     }
   }
 
+  const PANEL_MARGIN = 8;
+
+  /** Writes a token only when it changes: this runs on every idle tick. */
+  function setToken(name, value) {
+    if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value);
+  }
+
   /**
-   * Moves the launcher clear of the open panel when the two overlap.
+   * Puts the open panel where it fits on screen, next to the launcher.
    *
-   * In touch landscape the sheet is anchored bottom-right and the launcher's
-   * default corner sits inside it, so opening the panel used to bury its own
-   * dismiss target — the only ways out were a tap on the remaining strip of
-   * video, Escape, or the Android back button.
-   *
-   * Decided purely on measured geometry rather than on which breakpoint is
-   * active. "Is the button covered" is a question the rects answer directly,
-   * and reading them cannot fall out of step with the CSS the way a cached
-   * orientation flag can.
+   * Works from boxes that no animation moves: the root (the launcher is shifted
+   * inside it) and the panel's layout size. Measuring the animated boxes instead
+   * made the launcher slide under the sheet and back out once a second.
    */
-  function updateLauncherShift() {
-    root.style.setProperty("--pvsc-launcher-shift", "0px");
-    root.style.setProperty("--pvsc-launcher-shift-y", "0px");
+  function placePanel() {
     if (!isMenuOpen) return;
+    const anchor = root.getBoundingClientRect();
+    if (anchor.width === 0) return;
 
-    const panelRect = panel.getBoundingClientRect();
-    const buttonRect = launcher.getBoundingClientRect();
-    if (panelRect.width === 0 || buttonRect.width === 0) return;
-
-    const overlaps = buttonRect.right > panelRect.left
-      && buttonRect.left < panelRect.right
-      && buttonRect.bottom > panelRect.top
-      && buttonRect.top < panelRect.bottom;
-    if (!overlaps) return;
-
-    // Sideways first: that is the landscape case, where the sheet occupies one
-    // half of the screen and there is room beside it.
-    const wantedX = panelRect.left - 8 - buttonRect.right;
-    if (buttonRect.left + wantedX >= 8) {
-      root.style.setProperty("--pvsc-launcher-shift", `${Math.round(wantedX)}px`);
+    if (window.getComputedStyle(panel).position === "fixed") {
+      clearLauncherOfSheet(anchor);
       return;
     }
+    setToken("--pvsc-launcher-shift", "0px");
+    setToken("--pvsc-launcher-shift-y", "0px");
 
-    // A full-width sheet leaves nowhere to go sideways, so go up instead. This
-    // is reachable in portrait whenever the sheet is tall enough to reach the
-    // launcher — with the on-screen keyboard open, for instance, which costs
-    // the viewport about 300px.
-    const wantedY = panelRect.top - 8 - buttonRect.bottom;
-    if (buttonRect.top + wantedY >= 8) {
-      root.style.setProperty("--pvsc-launcher-shift-y", `${Math.round(wantedY)}px`);
+    const width = panel.offsetWidth;
+    // scrollHeight is the whole content even while max-height cuts the box short;
+    // the border is the only thing it leaves out.
+    const wanted = panel.scrollHeight + panel.offsetHeight - panel.clientHeight;
+    const roomBelow = window.innerHeight - PANEL_MARGIN * 2 - anchor.bottom;
+    const roomAbove = anchor.top - PANEL_MARGIN * 2;
+    const roomBeside = window.innerHeight - PANEL_MARGIN * 2;
+
+    // Right edges line up by default; near the left edge the panel slides over
+    // just far enough to stay whole.
+    let left = Math.min(Math.max(PANEL_MARGIN, anchor.right - width), window.innerWidth - width - PANEL_MARGIN);
+    let height = wanted;
+    let top;
+
+    const beside = [anchor.left - PANEL_MARGIN - width, anchor.right + PANEL_MARGIN]
+      .find((x) => x >= PANEL_MARGIN && x + width <= window.innerWidth - PANEL_MARGIN);
+    if (wanted <= roomBelow) {
+      top = anchor.bottom + PANEL_MARGIN;
+    } else if (wanted <= roomAbove) {
+      top = anchor.top - PANEL_MARGIN - wanted;
+    } else if (beside !== undefined) {
+      left = beside;
+      height = Math.min(wanted, roomBeside);
+      top = Math.min(Math.max(PANEL_MARGIN, anchor.top), window.innerHeight - PANEL_MARGIN - height);
+    } else {
+      height = Math.max(roomBelow, roomAbove);
+      top = roomBelow >= roomAbove ? anchor.bottom + PANEL_MARGIN : PANEL_MARGIN;
     }
+    // Opening grows out of the launcher, wherever the panel ended up around it.
+    const origin = `${Math.round(anchor.left + anchor.width / 2 - left)}px ${Math.round(anchor.top + anchor.height / 2 - top)}px`;
+
+    setToken("--pvsc-panel-x", `${Math.round(left - anchor.left)}px`);
+    setToken("--pvsc-panel-y", `${Math.round(top - anchor.top)}px`);
+    setToken("--pvsc-panel-max-h", `${Math.ceil(height)}px`);
+    setToken("--pvsc-panel-origin", origin);
+  }
+
+  /**
+   * Moves the launcher clear of a sheet that covers it.
+   *
+   * In touch landscape the sheet is anchored bottom-right and the launcher's
+   * default corner sits inside it, so opening the panel would bury its own
+   * dismiss target. The sheet's resting box follows from its size alone, since
+   * it is always flush with the bottom right corner.
+   */
+  function clearLauncherOfSheet(anchor) {
+    const sheetLeft = window.innerWidth - panel.offsetWidth;
+    const sheetTop = window.innerHeight - panel.offsetHeight;
+    let shiftX = 0;
+    let shiftY = 0;
+
+    if (anchor.right > sheetLeft && anchor.bottom > sheetTop) {
+      // Sideways first: that is the landscape case, where there is room beside
+      // the sheet. A full-width sheet leaves only up.
+      const wantedX = sheetLeft - PANEL_MARGIN - anchor.right;
+      const wantedY = sheetTop - PANEL_MARGIN - anchor.bottom;
+      if (anchor.left + wantedX >= PANEL_MARGIN) shiftX = wantedX;
+      else if (anchor.top + wantedY >= PANEL_MARGIN) shiftY = wantedY;
+    }
+    setToken("--pvsc-launcher-shift", `${Math.round(shiftX)}px`);
+    setToken("--pvsc-launcher-shift-y", `${Math.round(shiftY)}px`);
   }
 
   function showControls() {
@@ -2610,17 +2839,20 @@
   }
 
   function setMenuOpen(open) {
+    if (open === isMenuOpen) return;
     isMenuOpen = open;
-    root.classList.toggle("pvsc-menu-open", open);
     launcher.setAttribute("aria-expanded", String(open));
 
     if (open) {
-      root.classList.remove("pvsc-hidden");
       window.clearTimeout(hideTimer);
-      scheduleUiSync();
+      // Synced and placed first, so the panel opens where it belongs.
+      syncUi();
+      root.classList.remove("pvsc-hidden");
+      root.classList.add("pvsc-menu-open");
     } else {
-      root.style.setProperty("--pvsc-launcher-shift", "0px");
-      root.style.setProperty("--pvsc-launcher-shift-y", "0px");
+      root.classList.remove("pvsc-menu-open");
+      setToken("--pvsc-launcher-shift", "0px");
+      setToken("--pvsc-launcher-shift-y", "0px");
       showControls();
     }
   }
@@ -2659,31 +2891,88 @@
   panel.setAttribute("role", "group");
   panel.setAttribute("aria-label", L.panelLabel);
 
-  // ── Speed band ─────────────────────────────────────────────────────────────
-  const speedHead = document.createElement("div");
-  speedHead.className = "pvsc-head";
-  const speedEyebrow = document.createElement("span");
-  speedEyebrow.className = "pvsc-eyebrow";
-  speedEyebrow.textContent = L.speed;
+  function makeElement(tag, className, text = "") {
+    const element = document.createElement(tag);
+    element.className = className;
+    element.textContent = text;
+    return element;
+  }
 
-  const stepper = document.createElement("div");
-  stepper.className = "pvsc-stepper";
-  const readout = document.createElement("span");
-  readout.className = "pvsc-readout";
+  /** A labelled line: the label on the left edge, its control on the right. */
+  function makeRow(label, ...controls) {
+    const row = makeElement("div", "pvsc-row");
+    row.append(makeElement("span", "pvsc-label", label), ...controls);
+    return row;
+  }
+
+  function makeRule() {
+    return makeElement("hr", "pvsc-rule");
+  }
+
+  /** A row whose switch can be flipped by pressing anywhere along it. */
+  function makeSwitchRow(label, actionLabel, hint, onToggle) {
+    const button = makeButton("", "pvsc-switch", onToggle);
+    button.setAttribute("aria-label", actionLabel);
+    const row = makeRow(label, button);
+    row.classList.add("pvsc-row-switch");
+    if (hint) row.title = hint;
+    row.addEventListener("click", (event) => {
+      if (!button.contains(event.target)) button.click();
+    });
+    return [row, button];
+  }
+
+  /** A number that can be typed or stepped. Stepping spares a phone its keyboard. */
+  function makeNumberField({ value, min, max, step, label, lessLabel, moreLabel, apply }) {
+    const input = makeElement("input", "pvsc-size-input");
+    input.type = "number";
+    input.min = String(min);
+    input.max = String(max);
+    input.step = String(step);
+    input.value = String(value());
+    input.setAttribute("aria-label", label);
+    bindNumberInput(input, apply);
+
+    const less = makeButton("−", "pvsc-step", () => apply(Math.max(min, value() - step)));
+    less.setAttribute("aria-label", lessLabel);
+    const more = makeButton("+", "pvsc-step", () => apply(Math.min(max, value() + step)));
+    more.setAttribute("aria-label", moreLabel);
+
+    const field = makeElement("div", "pvsc-field");
+    field.append(less, input, makeElement("span", "pvsc-unit", "%"), more);
+    return [field, input];
+  }
+
+  /** A round swatch; the ring that marks the chosen one is drawn around the dot. */
+  function makeDot(className, name, color, onClick, secondColor = color) {
+    const button = makeButton("", className, onClick);
+    button.title = name;
+    button.setAttribute("aria-label", name);
+    const dot = makeElement("span", "pvsc-dot");
+    dot.style.backgroundImage = `linear-gradient(135deg, ${color} 50%, ${secondColor} 50%)`;
+    button.appendChild(dot);
+    return button;
+  }
+
+  // ── Speed ─────────────────────────────────────────────────────────────────
+  const speedBand = makeElement("div", "pvsc-speed");
+  const readout = makeElement("span", "pvsc-readout", format(speed));
   readout.setAttribute("aria-live", "polite");
-  const stepDown = makeButton("−", "", () => setSpeed(speed - STEP));
+  launcherValue.textContent = format(speed);
+  const stepDown = makeButton("−", "pvsc-step", () => setSpeed(speed - STEP));
   stepDown.setAttribute("aria-label", L.slower);
-  const stepUp = makeButton("+", "", () => setSpeed(speed + STEP));
+  const stepUp = makeButton("+", "pvsc-step", () => setSpeed(speed + STEP));
   stepUp.setAttribute("aria-label", L.faster);
-  stepper.append(stepDown, readout, stepUp);
-  speedHead.append(speedEyebrow, stepper);
+  const stepper = makeElement("div", "pvsc-stepper");
+  stepper.append(stepDown, stepUp);
+  const speedRow = makeElement("div", "pvsc-row");
+  speedRow.append(readout, stepper);
 
-  const rail = document.createElement("div");
-  rail.className = "pvsc-rail";
-  const railMarker = document.createElement("div");
-  railMarker.className = "pvsc-rail-marker";
+  const rail = makeElement("div", "pvsc-rail");
+  rail.setAttribute("role", "group");
+  rail.setAttribute("aria-label", L.speed);
+  const railMarker = makeElement("div", "pvsc-rail-marker");
   rail.appendChild(railMarker);
-
   const stopButtons = PRESET_SPEEDS.map((preset) => {
     const stop = makeButton(formatStop(preset), "", () => setSpeed(preset));
     stop.setAttribute("data-speed", String(preset));
@@ -2691,129 +2980,79 @@
     rail.appendChild(stop);
     return stop;
   });
+  speedBand.append(speedRow, rail);
 
-  panel.append(speedHead, rail);
+  // ── Subtitles ─────────────────────────────────────────────────────────────
+  const subsCol = makeElement("div", "pvsc-col");
+  const [subsRow, subtitleSwitch] = makeSwitchRow(L.subtitles, L.toggleSubtitles, "", () => setSubtitleEnabled(!subtitleEnabled));
+  subsRow.firstChild.classList.add("pvsc-heading");
 
-  const rule = document.createElement("hr");
-  rule.className = "pvsc-rule";
-  panel.appendChild(rule);
-
-  // ── Two-column region ──────────────────────────────────────────────────────
-  const cols = document.createElement("div");
-  cols.className = "pvsc-cols";
-
-  const subsCol = document.createElement("div");
-  subsCol.className = "pvsc-col";
-
-  const subsHead = document.createElement("div");
-  subsHead.className = "pvsc-head";
-  const subsEyebrow = document.createElement("span");
-  subsEyebrow.className = "pvsc-eyebrow";
-  subsEyebrow.textContent = L.subtitles;
-  const subtitleSwitch = makeButton(L.on, "pvsc-switch", () => setSubtitleEnabled(!subtitleEnabled));
-  subtitleSwitch.setAttribute("aria-label", L.toggleSubtitles);
-  subsHead.append(subsEyebrow, subtitleSwitch);
-
-  const swatches = document.createElement("div");
-  swatches.className = "pvsc-swatches";
-  const swatchButtons = PRESET_COLORS.map((presetColor) => {
-    const swatch = makeButton("", "pvsc-swatch", () => setSubtitleColor(presetColor.hex));
-    swatch.title = L.colors[presetColor.id];
-    swatch.setAttribute("aria-label", L.colors[presetColor.id]);
-    swatch.style.backgroundColor = presetColor.hex;
-    swatch.setAttribute("data-color", presetColor.hex);
+  const swatches = makeElement("div", "pvsc-dots");
+  const swatchButtons = PRESET_COLORS.map((preset) => {
+    const swatch = makeDot("pvsc-swatch", L.colors[preset.id], preset.hex, () => setSubtitleColor(preset.hex));
+    swatch.setAttribute("data-color", preset.hex);
     swatches.appendChild(swatch);
     return swatch;
   });
 
-  const sizeRow = document.createElement("div");
-  sizeRow.className = "pvsc-row";
-  const sizeLabel = document.createElement("span");
-  sizeLabel.className = "pvsc-label";
-  sizeLabel.textContent = L.size;
+  const [sizeField, sizeInput] = makeNumberField({
+    value: () => parseInt(subtitleSize, 10) || 150,
+    min: MIN_SUBTITLE_SIZE, max: MAX_SUBTITLE_SIZE, step: 10,
+    label: L.sizeLabel, lessLabel: L.smaller, moreLabel: L.larger, apply: setSubtitleSize
+  });
+  const [liftField, liftInput] = makeNumberField({
+    value: () => subtitleLift,
+    min: 0, max: MAX_SUBTITLE_LIFT, step: 5,
+    label: L.raiseLabel, lessLabel: L.raiseLess, moreLabel: L.raiseMore, apply: setSubtitleLift
+  });
 
-  const sizeInput = document.createElement("input");
-  sizeInput.className = "pvsc-size-input";
-  sizeInput.type = "number";
-  sizeInput.min = "50";
-  sizeInput.max = "400";
-  sizeInput.step = "10";
-  sizeInput.value = String(parseInt(subtitleSize, 10) || 150);
-  sizeInput.setAttribute("aria-label", L.sizeLabel);
-  bindNumberInput(sizeInput, setSubtitleSize);
+  const backdrops = makeElement("div", "pvsc-segments");
+  backdrops.setAttribute("role", "group");
+  backdrops.setAttribute("aria-label", L.backdropLabel);
+  const bgButtons = [["transparent", L.none], ["shadow", L.shadow], ["solid", L.solid]].map(([mode, name]) => {
+    const button = makeButton(name, "", () => setSubtitleBg(mode));
+    button.setAttribute("data-backdrop", mode);
+    backdrops.appendChild(button);
+    return button;
+  });
 
-  sizeRow.append(sizeLabel, sizeInput);
+  subsCol.append(subsRow, swatches, makeRow(L.size, sizeField), makeRow(L.raise, liftField), makeRow(L.backdrop, backdrops));
 
-  const bgRow = document.createElement("div");
-  bgRow.className = "pvsc-row";
-  const bgLabel = document.createElement("span");
-  bgLabel.className = "pvsc-label";
-  bgLabel.textContent = L.backdrop;
-  const bgButton = makeButton(L.shadow, "pvsc-value-btn", () => cycleSubtitleBg());
-  bgButton.setAttribute("aria-label", L.cycleBackdrop);
-  bgRow.append(bgLabel, bgButton);
+  // ── Playback and appearance ───────────────────────────────────────────────
+  const actionsCol = makeElement("div", "pvsc-col");
+  const [pitchRow, pitchSwitch] = makeSwitchRow(L.pitch, L.togglePitch, L.pitchHint, () => setPreservePitch(!preservePitch));
+  const [autoSkipRow, autoSkipSwitch] = makeSwitchRow(L.autoSkip, L.toggleAutoSkip, L.autoSkipHint, () => setAutoSkip(!autoSkipEnabled));
 
-  // Shares the size row: a row of its own costs a phone held sideways the
-  // vertical room it has least of.
-  const liftLabel = document.createElement("span");
-  liftLabel.className = "pvsc-label";
-  liftLabel.textContent = L.raise;
-  const liftInput = document.createElement("input");
-  liftInput.className = "pvsc-size-input";
-  liftInput.type = "number";
-  liftInput.min = "0";
-  liftInput.max = String(MAX_SUBTITLE_LIFT);
-  liftInput.step = "5";
-  liftInput.value = String(subtitleLift);
-  liftInput.setAttribute("aria-label", L.raiseLabel);
-  bindNumberInput(liftInput, setSubtitleLift);
-  sizeRow.append(liftLabel, liftInput);
-
-  subsCol.append(subsHead, swatches, sizeRow, bgRow);
-
-  const actionsCol = document.createElement("div");
-  actionsCol.className = "pvsc-col";
-
-  const pitchRow = document.createElement("div");
-  pitchRow.className = "pvsc-row pvsc-row-switch";
-  const pitchLabel = document.createElement("span");
-  pitchLabel.className = "pvsc-label";
-  pitchLabel.textContent = L.pitch;
-  const pitchSwitch = makeButton(L.on, "pvsc-switch", () => setPreservePitch(!preservePitch));
-  pitchSwitch.title = L.pitchHint;
-  pitchSwitch.setAttribute("aria-label", L.togglePitch);
-  pitchRow.append(pitchLabel, pitchSwitch);
-
-  const autoSkipRow = document.createElement("div");
-  autoSkipRow.className = "pvsc-row pvsc-row-switch";
-  const autoSkipLabel = document.createElement("span");
-  autoSkipLabel.className = "pvsc-label";
-  autoSkipLabel.textContent = L.autoSkip;
-  const autoSkipSwitch = makeButton(L.on, "pvsc-switch", () => setAutoSkip(!autoSkipEnabled));
-  autoSkipSwitch.title = L.autoSkipHint;
-  autoSkipSwitch.setAttribute("aria-label", L.toggleAutoSkip);
-  autoSkipRow.append(autoSkipLabel, autoSkipSwitch);
-
-  const sleepRow = document.createElement("div");
-  sleepRow.className = "pvsc-row";
-  const sleepRowLabel = document.createElement("span");
-  sleepRowLabel.className = "pvsc-label";
-  sleepRowLabel.textContent = L.sleep;
   const sleepButton = makeButton(L.off, "pvsc-value-btn", () => cycleSleepTimer());
   sleepButton.title = L.sleepHint;
   sleepButton.setAttribute("aria-label", L.sleepLabel);
-  sleepRow.append(sleepRowLabel, sleepButton);
+
+  const themeDots = makeElement("div", "pvsc-dots");
+  themeDots.setAttribute("role", "group");
+  themeDots.setAttribute("aria-label", L.theme);
+  const themeButtons = THEMES.map(({ id, colors }) => {
+    // Half surface, half accent: what the panel will look like, in one dot.
+    const button = makeDot("pvsc-theme", L.themes[id], colors.surface, () => setTheme(id), colors.accent);
+    button.setAttribute("data-theme", id);
+    themeDots.appendChild(button);
+    return button;
+  });
 
   // Skip was keyboard-only ("n"), i.e. unreachable on a phone. Same action,
   // given a button.
   const skipButton = makeButton(L.skipIntro, "pvsc-skip", () => clickSkipButtons());
+  skipButton.title = L.skipIntroHint;
 
-  const statsRow = document.createElement("div");
-  statsRow.className = "pvsc-stats";
+  actionsCol.append(pitchRow, autoSkipRow, makeRow(L.sleep, sleepButton), makeRow(L.theme, themeDots), skipButton);
 
-  actionsCol.append(pitchRow, autoSkipRow, sleepRow, skipButton, statsRow);
-  cols.append(subsCol, actionsCol);
-  panel.appendChild(cols);
+  const statsRow = makeElement("div", "pvsc-stats");
+  const adsStat = makeElement("span", "");
+  const speedStat = makeElement("span", "");
+  statsRow.append(adsStat, speedStat);
+
+  const cols = makeElement("div", "pvsc-cols");
+  cols.append(subsCol, actionsCol, statsRow);
+  panel.append(speedBand, makeRule(), cols);
 
   wrap.append(launcher, panel);
   root.appendChild(wrap);
@@ -2824,13 +3063,12 @@
     setPosition(savedPosition.left, savedPosition.top, false);
   }
 
-  // Whatever changes the panel's box — opening it, rotating the device, a
-  // breakpoint switch, content reflowing — is a reason to re-check whether it
-  // now covers the launcher. Watching the box itself catches all of them
+  // Whatever changes the panel's box — rotating the device, a breakpoint
+  // switch, content reflowing — is a reason to place it again. Watching the box itself catches all of them
   // without having to enumerate the triggers.
   let panelSizeObserver = null;
   if (typeof ResizeObserver === "function") {
-    panelSizeObserver = new ResizeObserver(() => updateLauncherShift());
+    panelSizeObserver = new ResizeObserver(() => placePanel());
     panelSizeObserver.observe(panel);
   }
 
@@ -2868,6 +3106,7 @@
     if (dragStarted) {
       event.preventDefault();
       setPosition(event.clientX - dragOffsetX, event.clientY - dragOffsetY, false);
+      placePanel();
     }
   });
 
@@ -2912,7 +3151,18 @@
     }
   });
 
+  // Pointers are handled above. A click that carries no pointer comes from the
+  // keyboard or a screen reader.
+  launcher.addEventListener("click", (event) => {
+    if (event.detail === 0) setMenuOpen(!isMenuOpen);
+  });
+
   root.addEventListener("click", (event) => event.stopPropagation());
+  // Enter and Space work the focused control; Prime would also toggle playback.
+  root.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+  });
+  root.addEventListener("focusin", showControls);
   // The panel is re-parented into the fullscreen player (see ensureRootAttached),
   // so without this every menu tap also reaches Prime's tap-to-toggle handler.
   root.addEventListener("pointerdown", (event) => event.stopPropagation());
@@ -2961,6 +3211,7 @@
       event.preventDefault();
       clickSkipButtons();
     } else if (event.key === "Escape") {
+      if (isMenuOpen && panel.contains(document.activeElement)) launcher.focus();
       setMenuOpen(false);
     }
   }, { capture: true, signal: lifecycleSignal });

@@ -6,9 +6,10 @@
 // it starts its own Edge on a throwaway profile, serves a small fixture page that
 // looks enough like Prime's player for the controller to attach, and drives the
 // controller the way a user and the page would. Set PVSC_BROWSER to use another
-// Chromium-based browser.
+// Chromium-based browser, and PVSC_SHARD=1/3 (2/3, 3/3) to run a third of the
+// tests, so that three copies can share the work.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -102,7 +103,21 @@ const server = http.createServer((request, response) => {
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const baseUrl = `http://127.0.0.1:${server.address().port}/`;
 
-const profile = mkdtempSync(join(tmpdir(), "pvsc-headless-"));
+const PROFILE_PREFIX = "pvsc-headless-";
+
+/** Deletes profiles that earlier runs could not; recent ones may still be in use. */
+function sweepOldProfiles() {
+  for (const name of readdirSync(tmpdir())) {
+    if (!name.startsWith(PROFILE_PREFIX)) continue;
+    const path = join(tmpdir(), name);
+    try {
+      if (Date.now() - statSync(path).mtimeMs > 3600000) rmSync(path, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
+sweepOldProfiles();
+const profile = mkdtempSync(join(tmpdir(), PROFILE_PREFIX));
 const browser = spawn(findBrowser(), [
   "--headless=new",
   "--remote-debugging-port=0",
@@ -155,32 +170,36 @@ async function shutdown() {
     for (let attempt = 0; attempt < 50 && (await browserIsUp()); attempt += 1) await sleep(100);
   }
 
-  // Anything still holding the profile is matched by its command line.
-  if (debugPort && (await browserIsUp())) {
-    if (process.platform === "win32") {
-      spawnSync("powershell", ["-NoProfile", "-Command",
-        `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${profile}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`], { stdio: "ignore" });
-    } else {
-      spawnSync("pkill", ["-9", "-f", profile], { stdio: "ignore" });
-    }
-    await sleep(500);
-  }
-
-  // The browser process can outlive its debugging endpoint by a moment, and
-  // Windows will not delete a directory while a handle into it is still open.
-  for (let attempt = 0; ; attempt += 1) {
+  // The endpoint closing does not mean the browser is gone. End whatever still
+  // carries this run's profile on its command line, then try briefly: Windows can
+  // hold a dead process's files for many seconds, and waiting that out would only
+  // slow the run down. sweepOldProfiles() removes what is left next time.
+  for (let attempt = 0; attempt < 6; attempt += 1) {
     try {
       rmSync(profile, { recursive: true, force: true });
       return;
-    } catch (error) {
-      if (attempt >= 40) {
-        console.warn(`Could not delete the temporary profile ${profile}: ${error.code}`);
-        return;
-      }
+    } catch {
+      if (attempt === 1) killProfileProcesses();
       await sleep(250);
     }
   }
 }
+
+function killProfileProcesses() {
+  if (process.platform === "win32") {
+    // Excludes the PowerShell doing the search, which names the profile as well.
+    spawnSync("powershell", ["-NoProfile", "-Command",
+      `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*${profile}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`], { stdio: "ignore" });
+  } else {
+    spawnSync("pkill", ["-9", "-f", profile], { stdio: "ignore" });
+  }
+}
+
+const [shard, shards] = (process.env.PVSC_SHARD || "1/1").split("/").map(Number);
+if (!(shard >= 1 && shard <= shards)) throw new Error("PVSC_SHARD must look like 1/3.");
+// These share one page and build on each other, so they stay together.
+const SEQUENTIAL_TESTS = 9;
+let testIndex = 0;
 
 let failures = 0;
 try {
@@ -252,6 +271,9 @@ try {
   }
 
   async function test(name, run) {
+    const slot = Math.max(0, testIndex - SEQUENTIAL_TESTS + 1) % shards;
+    testIndex += 1;
+    if (slot !== shard - 1) return;
     try {
       await run();
       console.log(`PASS ${name}`);
@@ -684,7 +706,8 @@ try {
       await freshPage();
       check((await evaluate("navigator.language")) === "tr-TR", "the language override did not take effect");
       check((await evaluate(`document.querySelector(".pvsc-launcher").title`)) === "Oynatma hızı ve altyazı kontrolleri", "launcher title is not Turkish");
-      check((await evaluate(`${byLabel("Altyazı stilini aç/kapat")}.textContent`)) === "Açık", "subtitle switch is not Turkish");
+      check((await evaluate(`${byLabel("Altyazı stilini aç/kapat")}.previousSibling.textContent`)) === "Altyazı", "subtitle switch is not Turkish");
+      check((await evaluate(`[...document.querySelectorAll("[data-backdrop]")].map((el) => el.textContent).join()`)) === "Yok,Hafif,Dolu", "the backdrop choices are not Turkish");
       check((await evaluate(`document.querySelector(".pvsc-swatch").getAttribute("aria-label")`)) === "Sarı", "swatch name is not Turkish");
       check(/reklam engellendi/.test(await evaluate(`document.querySelector(".pvsc-stats").textContent`)), "the statistics are not Turkish");
     } finally {
@@ -694,18 +717,19 @@ try {
     check((await evaluate(`document.querySelector(".pvsc-launcher").title`)) === "Playback speed and subtitle controls", "English did not come back");
   });
 
+  const isOpen = () => evaluate(`document.getElementById("pvsc-root").classList.contains("pvsc-menu-open")`);
+
   async function openMenu() {
     const point = await evaluate(`(() => { const r = document.querySelector(".pvsc-launcher").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y });
     await send("Input.dispatchMouseEvent", { type: "mousePressed", x: point.x, y: point.y, button: "left", clickCount: 1 });
     await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: point.x, y: point.y, button: "left", clickCount: 1 });
-    await waitFor(() => evaluate(`document.getElementById("pvsc-root").classList.contains("pvsc-menu-open")`), "the menu to open", 2000);
-    await sleep(250);
+    await waitFor(isOpen, "the menu to open", 2000);
+    await sleep(400);
   }
 
-  // Portrait has to show every row at once. A phone held sideways has too little
-  // height for all of them, so there the sheet is allowed to scroll, but it must
-  // stay on screen, keep its text unclipped and remain scrollable.
+  // Every row has to be visible at once, with its text unclipped, on a phone held
+  // either way up.
   for (const [name, language, viewport] of [
     ["phone landscape, English", "en-US", { width: 724, height: 332 }],
     ["phone landscape, Turkish", "tr-TR", { width: 724, height: 332 }],
@@ -723,23 +747,27 @@ try {
         await openMenu();
         const fit = await evaluate(`(() => {
           const panel = document.querySelector(".pvsc-panel");
+          const launcher = document.querySelector(".pvsc-launcher").getBoundingClientRect();
+          const covers = panel.getBoundingClientRect();
           const overflowing = [...panel.querySelectorAll("button, input, span")].filter((el) => el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0)
             .map((el) => el.className + ":" + el.textContent);
           return { vertical: panel.scrollHeight - panel.clientHeight, horizontal: panel.scrollWidth - panel.clientWidth, overflowing,
                    panelHeight: Math.round(panel.getBoundingClientRect().height), viewportHeight: innerHeight,
-                   scrollable: getComputedStyle(panel).overflowY === "auto" };
+                   launcherCovered: launcher.right > covers.left && launcher.bottom > covers.top && launcher.top < covers.bottom };
         })()`);
         check(fit.horizontal <= 0, `the panel overflows sideways: ${JSON.stringify(fit)}`);
         check(fit.overflowing.length === 0, `text is clipped in: ${JSON.stringify(fit.overflowing)}`);
         check(fit.panelHeight <= fit.viewportHeight, `the panel is taller than the screen: ${JSON.stringify(fit)}`);
-        // A phone held sideways has too little height for every row, so there the
-        // panel may scroll; in portrait it has to show everything at once.
-        if (viewport.width > viewport.height) {
-          check(fit.scrollable || fit.vertical <= 0, `the overflowing panel cannot be scrolled: ${JSON.stringify(fit)}`);
-          if (fit.vertical > 0) console.log(`     note: the sheet scrolls by ${fit.vertical}px on a ${viewport.height}px-tall screen`);
-        } else {
-          check(fit.vertical <= 0, `the panel scrolls in portrait: ${JSON.stringify(fit)}`);
+        check(fit.vertical <= 0, `the panel scrolls: ${JSON.stringify(fit)}`);
+        check(!fit.launcherCovered, "the sheet covers the launcher, its own close button");
+
+        // The idle tick re-places the panel every second; nothing may move.
+        const seen = new Set();
+        for (let sample = 0; sample < 12; sample += 1) {
+          seen.add(await evaluate(`Math.round(document.querySelector(".pvsc-launcher").getBoundingClientRect().left)`));
+          await sleep(200);
         }
+        check(seen.size === 1, `the launcher moves by itself while the menu is open: ${[...seen]}`);
       } finally {
         await send("Emulation.clearDeviceMetricsOverride");
         await send("Emulation.setTouchEmulationEnabled", { enabled: false });
@@ -747,6 +775,124 @@ try {
       }
     });
   }
+
+  // ── Panel: placement, keyboard, themes ───────────────────────────────────────
+
+  await test("the panel opens on screen wherever the launcher was dragged", async () => {
+    const box = () => evaluate(`(() => { const r = document.querySelector(".pvsc-panel").getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: innerWidth, height: innerHeight }; })()`);
+    try {
+      for (const [width, height, left, top] of [
+        [1280, 720, 20, 80], [1280, 720, 1190, 80], [1280, 720, 900, 660], [1280, 720, 20, 660],
+        [1280, 700, 600, 330], [1000, 480, 500, 220], [800, 400, 300, 180]
+      ]) {
+        await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+        await open(baseUrl);
+        await evaluate(`localStorage.clear(), localStorage.setItem("primeVideoSpeedControl.position", '${JSON.stringify({ left, top })}')`);
+        await install();
+        await openMenu();
+        const at = await box();
+        check(at.left >= 7 && at.top >= 7 && at.right <= at.width - 7 && at.bottom <= at.height - 7,
+          `launcher at ${left},${top} in ${width}x${height} opened the panel off screen: ${JSON.stringify(at)}`);
+      }
+    } finally {
+      await send("Emulation.clearDeviceMetricsOverride");
+    }
+  });
+
+  const pressKey = async (key, code, text) => {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, windowsVirtualKeyCode: code, ...(text ? { text } : {}) });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code });
+    await sleep(100);
+  };
+
+  await test("the panel works from the keyboard and closes completely", async () => {
+    await freshPage();
+    await evaluate(`window.__pageKeys = 0, document.addEventListener("keydown", (event) => { if (event.key === "Enter") window.__pageKeys += 1; }), document.querySelector(".pvsc-launcher").focus()`);
+    await pressKey("Enter", 13, "\r");
+    check(await isOpen(), "Enter on the launcher did not open the panel");
+    await evaluate(`document.querySelector('.pvsc-rail button[data-speed="1.5"]').focus()`);
+    await pressKey("Enter", 13, "\r");
+    check((await evaluate(`document.getElementById("v").playbackRate`)) === 1.5, "Enter did not press the focused speed");
+    check((await evaluate("window.__pageKeys")) === 0, "the page also saw the key and could act on it");
+
+    await pressKey("Escape", 27);
+    check(!(await isOpen()), "Escape did not close the panel");
+    check(await evaluate(`document.activeElement === document.querySelector(".pvsc-launcher")`), "focus did not return to the launcher");
+    await sleep(300);
+    check((await css(`document.querySelector(".pvsc-panel")`, "visibility")) === "hidden", "the closed panel can still be reached");
+  });
+
+  await test("typed subtitle sizes are clamped and the field shows what applies", async () => {
+    await freshPage();
+    const field = byLabel("Subtitle size, percent");
+    for (const [typed, applied] of [["900", "400"], ["5", "50"], ["", "50"]]) {
+      await evaluate(`${field}.value = "${typed}", ${field}.dispatchEvent(new Event("change", { bubbles: true })), true`);
+      await waitFor(async () => (await evaluate(`${field}.value`)) === applied, `'${typed}' to become ${applied}`, 1500);
+    }
+    await evaluate(`${byLabel("Larger subtitles")}.click()`);
+    await waitFor(async () => (await evaluate(`${field}.value`)) === "60", "the step button to raise the size", 1500);
+  });
+
+  await test("a subtitle colour saved by an older version stays selected", async () => {
+    await open(baseUrl);
+    await evaluate(`localStorage.clear(), localStorage.setItem("primeVideoSpeedControl.subtitleColor", "#00ff66")`);
+    await install();
+    check((await evaluate(`document.querySelector(".pvsc-swatch.pvsc-on")?.getAttribute("aria-label")`)) === "Green", "the old green is no longer selected");
+  });
+
+  await test("Skip intro can only be pressed while there is something to skip", async () => {
+    await freshPage();
+    await evaluate(`${byLabel("Toggle automatic skipping")}.click()`);
+    await openMenu();
+    check(await evaluate(`document.querySelector(".pvsc-skip").disabled`), "the button is enabled with nothing to skip");
+    await evaluate(`(() => {
+      const button = document.createElement("button");
+      button.className = "atvwebplayersdk-skip-button"; button.textContent = "Skip";
+      button.style.cssText = "position:absolute;left:10px;top:200px;width:90px;height:30px";
+      button.addEventListener("click", () => { window.__skipped = true; });
+      document.getElementById("player").appendChild(button);
+      return true;
+    })()`);
+    await waitFor(() => evaluate(`!document.querySelector(".pvsc-skip").disabled`), "the button to become available", 3000);
+    await evaluate(`document.querySelector(".pvsc-skip").click()`);
+    check(await evaluate("window.__skipped === true"), "the button did not press Prime's");
+  });
+
+  await test("every theme is readable, remembered and survives a bad saved value", async () => {
+    await freshPage();
+    const ids = await evaluate(`[...document.querySelectorAll("[data-theme]")].map((el) => el.getAttribute("data-theme"))`);
+    check(ids.length >= 5, `expected at least five themes, got ${ids}`);
+    const channel = (value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    const luminance = (hex) => [0.2126, 0.7152, 0.0722]
+      .reduce((sum, weight, i) => sum + weight * channel(parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255), 0);
+    const contrast = (a, b) => {
+      const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (light + 0.05) / (dark + 0.05);
+    };
+    for (const id of ids) {
+      await evaluate(`document.querySelector('[data-theme="${id}"]').click()`);
+      await sleep(100);
+      const colors = await evaluate(`(() => { const s = getComputedStyle(document.getElementById("pvsc-root"));
+        return Object.fromEntries(["surface","raised","hover","press","text","dim","track","accent","on-accent"].map((n) => [n, s.getPropertyValue("--pvsc-" + n).trim()])); })()`);
+      for (const [front, back, least] of [
+        ["text", "surface", 4.5], ["text", "raised", 4.5], ["text", "hover", 4.5], ["text", "press", 4.5],
+        ["dim", "surface", 4.5], ["dim", "raised", 4.5], ["accent", "raised", 4.5], ["accent", "hover", 4.5],
+        ["on-accent", "accent", 4.5], ["track", "surface", 3], ["accent", "surface", 3]
+      ]) {
+        const ratio = contrast(colors[front], colors[back]);
+        check(ratio >= least, `${id}: ${front} on ${back} is ${ratio.toFixed(2)}:1, needs ${least}:1`);
+      }
+    }
+    await sleep(400);
+    const last = ids.at(-1);
+    await evaluate(`${control}.destroy()`);
+    await install();
+    check((await evaluate(`document.getElementById("pvsc-root").getAttribute("data-pvsc-theme")`)) === last, "the chosen theme was not restored");
+
+    await evaluate(`${control}.destroy(), localStorage.setItem("primeVideoSpeedControl.theme", "no-such-theme")`);
+    await install();
+    check((await evaluate(`document.getElementById("pvsc-root").getAttribute("data-pvsc-theme")`)) === ids[0], "an unknown theme did not fall back to the default");
+  });
 
   // ── Installation edge cases ──────────────────────────────────────────────────
 
