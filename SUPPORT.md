@@ -3,7 +3,7 @@
 ## Start here
 
 1. Install the latest asset from the [GitHub Releases page](https://github.com/IACBI/prime-video-enhancer/releases/latest).
-2. On Windows, choose **Standalone** if you do not have the .NET 10 Runtime; otherwise the smaller **Light** package is suitable.
+2. On Windows, choose **Standalone** unless you already have the .NET Runtime (version 8 for 3.8.1 and earlier, version 10 for anything newer); with it, the smaller **Light** package is enough.
 3. Confirm that Microsoft Edge is installed and up to date.
 4. Start a supported Prime Video title and wait for the floating control to appear.
 
@@ -14,7 +14,8 @@
 - Confirm that the app opened its own Edge window rather than an existing browser tab.
 - Start playback and wait briefly for a video element to become available.
 - Reload the page or restart the helper after a Prime Video page update.
-- Check that no security product or local policy prevents Edge from starting with a local debugging endpoint.
+- If the console says Edge exited without accepting the connection, close every Prime Video window the app opened and start it again.
+- Check that no security product or company policy stops Edge from being started with DevTools access (`--remote-debugging-pipe`).
 
 ### The Android APK will not install or load content
 

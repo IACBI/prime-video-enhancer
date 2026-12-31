@@ -17,20 +17,23 @@ It is an unofficial project, not affiliated with Amazon or Prime Video. Prime Vi
 
 What it does not do: it does not bypass DRM, download video, collect telemetry, or send your credentials, cookies or viewing history anywhere. Request filtering stays inside the app's own browser window or WebView; nothing is installed system-wide. The [security policy](SECURITY.md) covers the details, including the private pipe the desktop app uses to drive Edge.
 
+![The control panel in its five themes: Amber, Harbour, Velvet, Forest and Daylight](docs/panel-themes.png)
+
 ### Features
 
 - Playback speed from `0.25x` to `4x`, with presets and keyboard shortcuts. A title reopens at the speed you last set on it (the last 100 titles are remembered); one you have not set a speed on opens at the speed you were using.
-- Subtitle colour, size and backdrop, applied from the first frame of each line and remembered between sessions.
-- Optional pitch correction, so voices keep their natural pitch at higher speeds.
+- Subtitle colour, size, height and backdrop, applied from the first frame of each line and remembered between sessions.
+- Voices keep their natural pitch at higher speeds; a switch turns that off.
+- Five panel themes, new after 3.8.1: four dark ones for a dim room and Daylight for a bright one.
 - An ad shield that blocks known ad and telemetry requests and, when an ad still plays, mutes and covers it and runs it at up to 16x. Results vary by title, region and account.
 - Automatic Skip Intro / Next Episode when Prime Video offers the button, with a switch in the panel if you would rather press it yourself.
-- A sleep timer (15 to 90 minutes) that pauses playback, a running total of the time faster playback has saved you, and a control that raises subtitles off the bottom edge of the picture.
+- A sleep timer (15 to 90 minutes) that pauses playback, and a running total of the time faster playback has saved you.
 - The panel speaks English or Turkish, following the browser or device language.
 - An Android app (APK) built on the same controller. The iOS project is in the repository but no iOS build is published.
 
 ### Requirements
 
-- **Windows:** Windows 10 or later and Microsoft Edge. The `Light` download also needs the .NET 10 Runtime; the `Standalone` one does not.
+- **Windows:** Windows 10 or later and Microsoft Edge. The `Light` download also needs the .NET Runtime: version 8 for 3.8.1 and earlier, version 10 for anything newer. `Standalone` needs nothing extra.
 - **Android:** Android 7.0 or later with an up-to-date Android System WebView.
 - **Building from source:** the .NET 10 SDK for the desktop app; Flutter 3.47.1 (the version CI builds with), the Android SDK and Java 17 for the Android app.
 
@@ -41,10 +44,10 @@ Download from the [latest release](https://github.com/IACBI/prime-video-enhancer
 | File | Use it for |
 | --- | --- |
 | `PrimeVideoSpeedApp-Standalone.exe` | Windows, no .NET needed |
-| `PrimeVideoSpeedApp-Light.exe` | Windows, smaller, needs the .NET 10 Runtime |
+| `PrimeVideoSpeedApp-Light.exe` | Windows, smaller, needs the .NET Runtime |
 | `PrimeVideoSpeedApp-Mobile.apk` | Android |
 
-Releases after 3.7.0 also include `SHA256SUMS.txt` for checking a download, and from the release after 3.8.0 the Android app is signed with a stable release key; [SECURITY.md](SECURITY.md) shows how to verify both. Moving to that release from 3.8.0 or earlier needs one last uninstall, which signs you out.
+`SHA256SUMS.txt` on the release page lets you check a download, and [SECURITY.md](SECURITY.md) shows how to verify it and the Android signature. If you have the Android app at 3.8.0 or older, uninstall it before installing a newer one. That signs you out, and it is only needed once.
 
 To build from source instead:
 
@@ -66,16 +69,17 @@ Run the executable and sign in to Prime Video in the window it opens. The floati
 
 | Action | Control |
 | --- | --- |
-| Open or close the menu | Click the floating control; `Escape` closes it |
+| Open or close the menu | Click the floating control, or press `Enter` while it is focused; `Escape` closes it |
 | Move the control | Drag it |
 | Change speed | Select a preset, or press `+` / `-`, `]` / `[`, or `↑` / `↓` |
 | Reset speed | `\` |
 | Toggle subtitle styling | The switch next to **Subtitles**, or press `S`, `Alt` + `C` or `Shift` + `C` |
-| Skip intro / next episode | `N`, or the **Skip intro** button in the menu |
+| Skip intro / next episode | `N`, or the **Skip intro** button in the menu, which lights up when Prime Video offers a skip |
+| Change the panel's colours | The **Theme** dots in the menu |
 
 The helper and its Prime Video window live and die together: closing the console window closes Prime Video, and closing Prime Video ends the helper. Launching it again while it is running just opens another window.
 
-On Android, tap the control to open the menu; the Back button closes the menu before it navigates.
+On Android, tap the control to open the menu; the Back button closes the menu first, then leaves fullscreen, and only then goes back a page.
 
 ### Configuration
 
@@ -120,20 +124,23 @@ Resmî bir proje değildir; Amazon veya Prime Video ile bir bağı yoktur. Prime
 
 Yapmadıkları: DRM'i aşmaz, video indirmez, telemetri toplamaz; şifrenizi, çerezlerinizi ya da izleme geçmişinizi hiçbir yere göndermez. İstek filtreleme yalnızca uygulamanın kendi tarayıcı penceresinde veya WebView'unda çalışır, sisteme hiçbir şey kurulmaz. Masaüstü uygulamanın Edge'i yönetmek için kullandığı özel pipe dâhil ayrıntılar [güvenlik politikasında](SECURITY.md).
 
+![Kontrol panelinin beş teması: Kehribar, Liman, Kadife, Orman ve Gündüz](docs/panel-themes.png)
+
 ### Özellikler
 
 - `0.25x` ile `4x` arası oynatma hızı; hazır değerler ve klavye kısayolları. Bir içerik, üzerinde en son ayarladığınız hızla yeniden açılır (son 100 içerik hatırlanır); hız ayarlamadığınız içerik, o an kullandığınız hızla açılır.
-- Altyazı rengi, boyutu ve arka planı. Her satır ilk karesinden itibaren sizin ayarınızla görünür, ayarlar oturumlar arasında hatırlanır.
-- İsteğe bağlı perde (pitch) düzeltmesi: hız artsa da sesler doğal tonunda kalır.
+- Altyazı rengi, boyutu, yüksekliği ve arka planı. Her satır ilk karesinden itibaren sizin ayarınızla görünür, ayarlar oturumlar arasında hatırlanır.
+- Hız artsa da sesler doğal tonunda kalır; istemezseniz panelden kapatabilirsiniz.
+- 3.8.1 sonrasında beş panel teması: loş oda için dört koyu tema, aydınlık ortam için Gündüz.
 - Reklam kalkanı: bilinen reklam ve telemetri isteklerini engeller; buna rağmen oynayan bir reklamı sessize alır, üstünü kapatır ve 16x'e kadar hızlandırır. Sonuç içeriğe, bölgeye ve hesaba göre değişir.
 - Prime Video "Girişi Atla / Sonraki Bölüm" düğmesini gösterdiğinde otomatik atlama; düğmeye kendiniz basmak isterseniz panelden kapatılabilir.
-- Oynatmayı belirli bir süre sonra (15 ile 90 dakika) duraklatan uyku zamanlayıcısı, hızlı izleyerek kazandığınız süreyi gösteren sayaç ve altyazıyı görüntünün alt kenarından yukarı kaldıran bir kontrol.
+- Oynatmayı belirli bir süre sonra (15 ile 90 dakika) duraklatan uyku zamanlayıcısı ve hızlı izleyerek kazandığınız süreyi gösteren bir sayaç.
 - Panel, tarayıcının veya cihazın diline göre İngilizce ya da Türkçe konuşur.
 - Aynı kontrolü kullanan bir Android uygulaması (APK). iOS projesi depoda var, ancak yayımlanmış bir iOS sürümü yok.
 
 ### Gereksinimler
 
-- **Windows:** Windows 10 veya üzeri ve Microsoft Edge. `Light` sürümü ayrıca .NET 10 Runtime ister; `Standalone` istemez.
+- **Windows:** Windows 10 veya üzeri ve Microsoft Edge. `Light` sürümü ayrıca .NET Runtime ister: 3.8.1 ve öncesi için 8, daha yeniler için 10. `Standalone` ek bir şey istemez.
 - **Android:** Android 7.0 veya üzeri ve güncel bir Android System WebView.
 - **Kaynaktan derlemek için:** masaüstü uygulama için .NET 10 SDK; Android uygulaması için Flutter 3.47.1 (CI'ın kullandığı sürüm), Android SDK ve Java 17.
 
@@ -144,10 +151,10 @@ Yapmadıkları: DRM'i aşmaz, video indirmez, telemetri toplamaz; şifrenizi, ç
 | Dosya | Ne için |
 | --- | --- |
 | `PrimeVideoSpeedApp-Standalone.exe` | Windows, .NET gerekmez |
-| `PrimeVideoSpeedApp-Light.exe` | Windows, daha küçük, .NET 10 Runtime gerekir |
+| `PrimeVideoSpeedApp-Light.exe` | Windows, daha küçük, .NET Runtime gerekir |
 | `PrimeVideoSpeedApp-Mobile.apk` | Android |
 
-3.7.0'dan sonraki sürümlerde indirilen dosyayı doğrulamak için `SHA256SUMS.txt` de yer alır; 3.8.0'dan sonraki sürümden itibaren Android uygulaması sabit bir sürüm anahtarıyla imzalanır. İkisinin nasıl doğrulanacağı [SECURITY.md](SECURITY.md) dosyasında. 3.8.0 veya daha eski bir sürümden bu sürüme geçerken uygulamayı son bir kez kaldırmanız gerekir; bu da oturumu kapatır.
+İndirdiğiniz dosyayı sürüm sayfasındaki `SHA256SUMS.txt` ile karşılaştırabilirsiniz; bunun ve Android imzasının nasıl doğrulanacağı [SECURITY.md](SECURITY.md) dosyasında. Telefonunuzda 3.8.0 veya daha eski bir sürüm varsa yenisini kurmadan önce onu kaldırın. Bu, oturumunuzu kapatır ama yalnızca bir kez gerekir.
 
 Kaynaktan derlemek isterseniz:
 
@@ -169,16 +176,17 @@ Uygulamayı çalıştırın ve açılan pencerede Prime Video hesabınıza girin
 
 | İşlem | Kontrol |
 | --- | --- |
-| Menüyü açmak veya kapatmak | Yüzen kontrole tıklayın; `Escape` kapatır |
+| Menüyü açmak veya kapatmak | Yüzen kontrole tıklayın ya da odaktayken `Enter`'a basın; `Escape` kapatır |
 | Kontrolü taşımak | Sürükleyin |
 | Hızı değiştirmek | Hazır bir değer seçin ya da `+` / `-`, `]` / `[` veya `↑` / `↓` tuşlarına basın |
 | Hızı sıfırlamak | `\` |
-| Altyazı stilini açıp kapatmak | **Subtitles** yanındaki anahtar, ya da `S`, `Alt` + `C` veya `Shift` + `C` |
-| Girişi / sonraki bölümü atlamak | `N` ya da menüdeki **Skip intro** düğmesi |
+| Altyazı stilini açıp kapatmak | **Altyazı** yanındaki anahtar, ya da `S`, `Alt` + `C` veya `Shift` + `C` |
+| Girişi / sonraki bölümü atlamak | `N` ya da menüdeki **Girişi atla** düğmesi; Prime Video atlama seçeneği sununca etkinleşir |
+| Panelin renklerini değiştirmek | Menüdeki **Tema** noktaları |
 
 Yardımcı ve Prime Video penceresi birlikte açılıp kapanır: konsol penceresini kapatırsanız Prime Video da kapanır, Prime Video'yu kapatırsanız yardımcı da sonlanır. Zaten çalışırken yeniden başlatmak yalnızca yeni bir pencere açar.
 
-Android'de menüyü açmak için kontrole dokunun; Geri tuşu önce menüyü kapatır, sonra sayfada geri gider.
+Android'de menüyü açmak için kontrole dokunun; Geri tuşu önce menüyü kapatır, sonra tam ekrandan çıkar, en son sayfada geri gider.
 
 ### Yapılandırma
 
