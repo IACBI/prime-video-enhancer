@@ -22,6 +22,9 @@ internal sealed class TargetWatcher
         this.options = options;
     }
 
+    /// <summary>Sessions held on to, including ended ones the next poll will drop.</summary>
+    internal int TrackedSessions => sessions.Count;
+
     /// <summary>Sessions that are still running.</summary>
     public int RunningSessions => sessions.Count(session => !session.Value.IsCompleted);
 
@@ -31,6 +34,12 @@ internal sealed class TargetWatcher
     /// </summary>
     public async Task<bool> PollAsync(CancellationToken cancellationToken = default)
     {
+        // Every tab has an id of its own, so ended sessions would otherwise pile up.
+        foreach (var session in sessions)
+        {
+            if (session.Value.IsCompleted) sessions.TryRemove(session);
+        }
+
         var found = false;
         foreach (var target in await GetTargetsAsync(cancellationToken))
         {

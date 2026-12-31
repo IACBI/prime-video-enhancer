@@ -23,7 +23,7 @@ internal sealed class InjectionScriptCache
     // the signed-in Prime Video session. Live reload stays on for source-tree
     // builds, which is the only place it was ever useful.
 #pragma warning disable IL3000 // The empty-Location-in-a-single-file-bundle behaviour is exactly what is being detected here.
-    private static readonly bool IsSingleFileBundle =
+    internal static readonly bool IsSingleFileBundle =
         string.IsNullOrEmpty(typeof(InjectionScriptCache).Assembly.Location);
 #pragma warning restore IL3000
 
