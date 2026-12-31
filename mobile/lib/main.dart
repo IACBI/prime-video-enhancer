@@ -22,6 +22,12 @@ void main() {
   runApp(const PrimeVideoEnhancerApp());
 }
 
+/// The panel's default theme (`amber` in speed-control.js), for the few things
+/// the app draws itself.
+const Color _surface = Color(0xFF26221E);
+const Color _onSurface = Color(0xFFECE7DF);
+const Color _accent = Color(0xFFF2C14E);
+
 class PrimeVideoEnhancerApp extends StatelessWidget {
   const PrimeVideoEnhancerApp({super.key});
 
@@ -32,9 +38,12 @@ class PrimeVideoEnhancerApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
         scaffoldBackgroundColor: Colors.black,
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF00A8E1),
-          secondary: Color(0xFFFFCC00),
+        colorScheme: const ColorScheme.dark(primary: _accent),
+        snackBarTheme: SnackBarThemeData(
+          backgroundColor: _surface,
+          contentTextStyle: const TextStyle(color: _onSurface, fontSize: 15),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
       home: const PrimeVideoWebScreen(),
@@ -205,7 +214,7 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
           bottom: !_isFullscreen,
           child: _injectedJsCode == null
               ? const Center(
-                  child: CircularProgressIndicator(color: Color(0xFF00A8E1)),
+                  child: CircularProgressIndicator(color: _accent),
                 )
               : Stack(
                   children: [
@@ -423,7 +432,7 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
                         child: LinearProgressIndicator(
                           value: _loadingProgress,
                           backgroundColor: Colors.transparent,
-                          color: const Color(0xFF00A8E1),
+                          color: _accent,
                           minHeight: 3,
                         ),
                       ),
