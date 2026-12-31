@@ -22,6 +22,18 @@ void main() {
   runApp(const PrimeVideoEnhancerApp());
 }
 
+/// The panel's default theme (`amber` in speed-control.js), for the few things
+/// the app draws itself.
+const Color _surface = Color(0xFF26221E);
+const Color _onSurface = Color(0xFFECE7DF);
+const Color _accent = Color(0xFFF2C14E);
+
+/// Sent with the stand-in ad and telemetry replies. They go to another host than
+/// the page, which could otherwise not read them and would see a network error.
+const Map<String, String> _readableByAnyPage = {
+  'Access-Control-Allow-Origin': '*',
+};
+
 class PrimeVideoEnhancerApp extends StatelessWidget {
   const PrimeVideoEnhancerApp({super.key});
 
@@ -32,9 +44,12 @@ class PrimeVideoEnhancerApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
         scaffoldBackgroundColor: Colors.black,
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF00A8E1),
-          secondary: Color(0xFFFFCC00),
+        colorScheme: const ColorScheme.dark(primary: _accent),
+        snackBarTheme: SnackBarThemeData(
+          backgroundColor: _surface,
+          contentTextStyle: const TextStyle(color: _onSurface, fontSize: 15),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
       home: const PrimeVideoWebScreen(),
@@ -154,7 +169,8 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
   }
 
   /// Android back: close the enhancer menu, then walk the WebView history,
-  /// and only leave the app when neither applies.
+  /// and only leave the app when neither applies. In fullscreen the press never
+  /// gets here: the WebView takes it and leaves fullscreen.
   ///
   /// The menu verdict comes from `window.__primeVideoSpeedControl`, a plain
   /// page-world global with no isolation available on this plugin's Android
@@ -191,6 +207,21 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
     await SystemNavigator.pop();
   }
 
+  /// Says which link was refused. Only its host, on screen and in the log: the
+  /// rest of the address can carry sign-in tokens.
+  void _reportBlockedLink(WebUri url) {
+    final target = url.host.isEmpty ? url.scheme : url.host;
+    debugPrint('[PVSC-Mobile] Blocked navigation to $target');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(blockedLinkMessage(target,
+            WidgetsBinding.instance.platformDispatcher.locale.languageCode)),
+        duration: const Duration(seconds: 3),
+      ));
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -205,7 +236,7 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
           bottom: !_isFullscreen,
           child: _injectedJsCode == null
               ? const Center(
-                  child: CircularProgressIndicator(color: Color(0xFF00A8E1)),
+                  child: CircularProgressIndicator(color: _accent),
                 )
               : Stack(
                   children: [
@@ -317,8 +348,9 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
                       // not fire when the user moves from the storefront into a
                       // title or the player. Without this the panel is missing
                       // on exactly the pages it exists for.
+                      // _lastBackClosedMenu stays as it is: a page can cause
+                      // this event itself, and so forge its way past the limit.
                       onUpdateVisitedHistory: (controller, url, isReload) {
-                        _lastBackClosedMenu = false;
                         _ensureScriptInstalled(controller);
                       },
                       onReceivedError: (controller, request, error) {
@@ -332,6 +364,26 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
                         });
                       },
                       shouldInterceptRequest: (controller, request) async {
+                        // Android does not ask shouldOverrideUrlLoading about a
+                        // form sent with POST, so the same rule is applied to the
+                        // document request itself.
+                        if (request.isForMainFrame == true) {
+                          // The page itself is never an ad, whatever its path
+                          // says: Amazon has real pages under /interstitial.
+                          if (isAllowedNavigation(request.url.uriValue)) {
+                            return null;
+                          }
+                          _reportBlockedLink(request.url);
+                          return WebResourceResponse(
+                            contentType: 'text/plain',
+                            contentEncoding: 'utf-8',
+                            data: Uint8List(0),
+                            // The WebView stays on the page it is showing for
+                            // a 204; an error status replaces it.
+                            statusCode: 204,
+                            reasonPhrase: 'No Content',
+                          );
+                        }
                         final host = request.url.host.toLowerCase();
                         final path = request.url.path.toLowerCase();
                         if (isAdRequest(host, path)) {
@@ -343,6 +395,7 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
                             ),
                             statusCode: 200,
                             reasonPhrase: 'OK',
+                            headers: _readableByAnyPage,
                           );
                         }
                         if (isTelemetryRequest(host, path)) {
@@ -356,6 +409,7 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
                             data: Uint8List(0),
                             statusCode: 204,
                             reasonPhrase: 'No Content',
+                            headers: _readableByAnyPage,
                           );
                         }
                         return null;
@@ -367,7 +421,8 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
                       // somewhere unexpected is otherwise a dead end.
                       shouldOverrideUrlLoading: (controller, action) async {
                         final url = action.request.url;
-                        if (url == null || isAllowedNavigation(url.uriValue)) {
+                        if (url == null) return NavigationActionPolicy.CANCEL;
+                        if (isAllowedNavigation(url.uriValue)) {
                           return NavigationActionPolicy.ALLOW;
                         }
                         final upgraded = httpsUpgradeOf(url.uriValue);
@@ -384,18 +439,7 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
                           }
                           return NavigationActionPolicy.CANCEL;
                         }
-                        debugPrint('[PVSC-Mobile] Blocked navigation to $url');
-                        if (mounted) {
-                          ScaffoldMessenger.of(context)
-                            ..hideCurrentSnackBar()
-                            ..showSnackBar(SnackBar(
-                              content: Text(blockedLinkMessage(
-                                  url.host.isEmpty ? url.scheme : url.host,
-                                  WidgetsBinding.instance.platformDispatcher
-                                      .locale.languageCode)),
-                              duration: const Duration(seconds: 3),
-                            ));
-                        }
+                        if (action.isForMainFrame) _reportBlockedLink(url);
                         return NavigationActionPolicy.CANCEL;
                       },
                       onEnterFullscreen: (controller) {
@@ -423,7 +467,7 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
                         child: LinearProgressIndicator(
                           value: _loadingProgress,
                           backgroundColor: Colors.transparent,
-                          color: const Color(0xFF00A8E1),
+                          color: _accent,
                           minHeight: 3,
                         ),
                       ),

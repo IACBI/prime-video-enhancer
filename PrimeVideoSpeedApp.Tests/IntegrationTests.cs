@@ -186,5 +186,7 @@ internal static class IntegrationTests
 
         await browser.CloseTabAsync(matching.TargetId);
         await TestWait.UntilAsync(() => Task.FromResult(watcher.RunningSessions == 0), "the session to end with its tab", 8000);
+        await watcher.PollAsync();
+        Check(watcher.TrackedSessions == 0, "the ended session is still held on to");
     }
 }

@@ -1,7 +1,7 @@
 /// Request filtering and user-agent rules for the Prime Video WebView.
 ///
 /// Kept apart from the widget so they can be unit-tested, and kept in step with
-/// `AdBlocker` in the desktop `Program.cs`.
+/// the desktop `AdBlocker.cs`.
 library;
 
 /// Third-party ad and tracking domains, matched on the registrable suffix.
@@ -71,28 +71,11 @@ const _telemetryPathFragments = [
 ];
 
 const _firstPartyHostSuffixes = [
-  'amazon.com',
   'primevideo.com',
   'media-amazon.com',
   'a2z.com',
-  'amazon.co.uk',
-  'amazon.de',
-  'amazon.co.jp',
-  'amazon.in',
-  'amazon.com.br',
-  'amazon.com.mx',
-  'amazon.es',
-  'amazon.it',
-  'amazon.fr',
-  'amazon.ca',
-  'amazon.com.au',
-  'amazon.nl',
-  'amazon.se',
-  'amazon.com.tr',
+  ..._amazonMarketplaces,
 ];
-
-final _amazonRetailSuffixes =
-    _firstPartyHostSuffixes.where((suffix) => suffix.startsWith('amazon.')).toList();
 
 bool _matchesSuffix(String host, String suffix) =>
     host == suffix || host.endsWith('.$suffix');
@@ -101,7 +84,7 @@ bool _isFirstParty(String host) =>
     _firstPartyHostSuffixes.any((suffix) => _matchesSuffix(host, suffix));
 
 bool _isAmazonRetail(String host) =>
-    _amazonRetailSuffixes.any((suffix) => _matchesSuffix(host, suffix));
+    _amazonMarketplaces.any((suffix) => _matchesSuffix(host, suffix));
 
 String _firstLabel(String host) => host.split('.').first;
 

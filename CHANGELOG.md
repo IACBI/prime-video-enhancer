@@ -4,12 +4,27 @@ All notable user-facing changes are documented here. Version tags and GitHub Rel
 
 ## Unreleased
 
-- **A calmer, more consistent panel.** Switches that are on are now tinted rather than solid yellow, line up in one column, and keep the same width whether they read On or Off, so the selected speed stands out as the panel's main choice. The selected subtitle colour has a white ring that stays visible on the yellow and gold swatches, and secondary labels are easier to read.
-- The panel fades in instead of popping open, the speed marker no longer slides in from the left edge every time the panel opens, and tapped buttons on a phone no longer stay highlighted. With reduced motion turned on in the system, the panel does not animate at all.
-- Screen readers now hear whether the panel is open and which switches, speeds and colours are selected, and the launcher shows a clear focus ring when reached with the keyboard.
+- **Five panel themes.** Amber (the default), Harbour, Velvet and Forest are dark; Daylight is for a bright room. Pick one from the dots in the menu and it is remembered.
+- **A panel that is easier to read.** Labels are larger and no longer in capitals, On/Off boxes are now switches, and every control lines up on the same right edge. Subtitle size and height have `−` and `+` buttons, so a phone no longer has to open its keyboard for them, and the three backdrops can be picked directly.
+- Softer subtitle colours. Gold, which could hardly be told from yellow, gives way to cream, and green and cyan are less harsh in a dark room. If you were using one of the old three, the closest new colour is selected for you.
+- **The panel always opens on screen.** With the control dragged to the left or bottom edge, much of the panel used to end up outside the window. It now opens on whichever side has room, and in a short window it uses two columns.
+- **Phones held sideways:** every row fits without scrolling, and the control no longer slides under the open panel and back out once a second.
+- Smoother motion: the panel opens from the control and also fades when it closes, the speed marker glides between presets, and a changed speed settles into place. Nothing moves on its own, and with reduced motion turned on in the system nothing animates at all.
+- The control can be opened with `Enter`, `Escape` returns to it, and screen readers hear whether the panel is open and what is selected.
+- **Skip intro** in the menu is only available while Prime Video offers something to skip, and the black screen during an ad now says that an ad is being skipped.
+- Typing a subtitle size outside 50–400% now uses the nearest allowed value instead of being ignored.
+- **The episode starts where the ad ends.** The fast-forward used to run on for a moment after an ad and could swallow the first few seconds of the picture. Normal speed now returns as soon as the countdown disappears.
+- If Prime Video replaces its player during an ad, the sound and speed always come back. An ad whose skip button was pressed is no longer counted twice.
+- A title that starts after a preview on the same page is now the one being controlled.
+- The time saved by watching faster is now counted in full. At 2x the panel used to show only half of it. The total you already have is kept as it is.
+- The arrow and speed keys are left alone on pages with no video, so the storefront scrolls normally.
+- Android: the app starts on black in light mode too, instead of flashing white.
+- Android: a form can no longer take the app to a site outside Amazon and Prime Video, and Amazon pages with `interstitial` in their address load instead of coming up empty.
+- **Desktop: Amazon's own ad and tracking hosts are now blocked in every country**, not only on `.com` addresses, and the control also appears on Prime Video pages of the other Amazon stores, such as amazon.co.jp.
+- Desktop: Prime Video opens without waiting for its icon to be looked up on the first run, and other programs' Edge windows are never given the Prime Video icon.
 - **Desktop: now built on .NET 10.** .NET 8 stops receiving security fixes on 10 November 2026. The `Light` download now needs the .NET 10 Runtime; `Standalone` still needs nothing.
 - **Android: Amazon and Prime Video pages only load over `https`.** A plain-`http` address is reloaded over `https` instead of being shown, and only an `https` page can receive the protected-media (DRM) permission. With no address bar, an `http` page rewritten by someone on the same network would otherwise have looked exactly like the real sign-in page.
-- **Lighter during playback.** The panel no longer searches the player's whole element tree each time Prime shows or hides its overlay; in a test player that search alone took 8–17 ms on the main thread every time. On desktop, the window icon and taskbar identity are no longer rewritten every two seconds, and a stuck PowerShell lookup can no longer stall ad blocking.
+- **Lighter during playback.** The panel no longer searches the player's whole element tree each time Prime shows or hides its overlay; in a test player that search alone took 8–17 ms on the main thread every time. Checking for ads on a large page went from about 13 ms to well under 1 ms. On desktop, the window icon and taskbar identity are no longer rewritten every two seconds, and a stuck PowerShell lookup can no longer stall ad blocking.
 - Releases now include signed build provenance for every download; [SECURITY.md](SECURITY.md) shows how to check it with `gh attestation verify`.
 
 ## 3.8.1 — 2026-10-23

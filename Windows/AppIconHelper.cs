@@ -158,20 +158,7 @@ internal static class AppIconHelper
             string? installDir = null;
             try
             {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = WindowsPowerShellPath,
-                    Arguments = "-NoProfile -Command \"(Get-AppxPackage *AmazonVideo* -ErrorAction SilentlyContinue).InstallLocation\"",
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    CreateNoWindow = true
-                };
-                using var proc = Process.Start(psi);
-                if (proc != null)
-                {
-                    installDir = proc.StandardOutput.ReadToEnd().Trim();
-                    proc.WaitForExit(2000);
-                }
+                installDir = RunPowerShell("(Get-AppxPackage *AmazonVideo* -ErrorAction SilentlyContinue).InstallLocation")?.Trim();
             }
             catch { }
 
@@ -238,7 +225,7 @@ internal static class AppIconHelper
         catch { }
 
         var localPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
-        if (File.Exists(localPath)) return localPath;
+        if (!InjectionScriptCache.IsSingleFileBundle && File.Exists(localPath)) return localPath;
 
         // A loose Assets\generate-app-icon.ps1 used to be executed here when the
         // icon was missing. Released builds are single-file and never ship that
@@ -266,15 +253,18 @@ internal static class AppIconHelper
         }
         catch { }
 
-        return localPath;
+        return Path.Combine(AppPaths.DataRoot, "AppIcon.ico");
     }
 
-    private static string? resolvedIconPath;
+    private static readonly Lazy<string> ResolvedIconPath = new(GetOrCreateIconPath);
 
-    /// <summary>The icon file, resolved once; resolving touches the file system and may extract files.</summary>
-    public static string IconPath => resolvedIconPath ??= GetOrCreateIconPath();
+    /// <summary>
+    /// The icon file, resolved once. The first run may look the Store app up through
+    /// PowerShell, which takes seconds, so ask for it off the startup path.
+    /// </summary>
+    public static string IconPath => ResolvedIconPath.Value;
 
-    public static void EnsureAppIconLoaded()
+    private static void EnsureAppIconLoaded()
     {
         if (appIconHandle != nint.Zero) return;
         var iconPath = IconPath;
@@ -287,6 +277,29 @@ internal static class AppIconHelper
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, bool> DedicatedPidCache = new();
 
     private static readonly TimeSpan PowerShellTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Runs one PowerShell expression and returns what it printed, or null when it
+    /// did not finish in time. Bounded because a hung WMI or Appx service would
+    /// otherwise hold up the caller, and with it injection and ad blocking.
+    /// </summary>
+    private static string? RunPowerShell(string expression)
+    {
+        using var process = Process.Start(new ProcessStartInfo
+        {
+            FileName = WindowsPowerShellPath,
+            Arguments = $"-NoProfile -Command \"{expression}\"",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            CreateNoWindow = true
+        });
+        if (process == null) return null;
+
+        var output = process.StandardOutput.ReadToEndAsync();
+        if (output.Wait(PowerShellTimeout)) return output.Result;
+        try { process.Kill(); } catch { }
+        return null;
+    }
 
     /// <summary>
     /// How often a window's shell properties are written again. Committing them
@@ -328,34 +341,13 @@ internal static class AppIconHelper
             bool verified = false;
             try
             {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = WindowsPowerShellPath,
-                    Arguments = $"-NoProfile -Command \"(Get-CimInstance Win32_Process -Filter 'ProcessId = {windowPid}').CommandLine\"",
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    CreateNoWindow = true
-                };
-                using var cmdProc = Process.Start(psi);
-                if (cmdProc != null)
-                {
-                    // Bounded: this runs on the helper's poll loop, and an
-                    // unbounded ReadToEnd on a stuck PowerShell (a hung WMI
-                    // service is enough) stopped injection and ad blocking with it.
-                    var output = cmdProc.StandardOutput.ReadToEndAsync();
-                    if (!output.Wait(PowerShellTimeout))
-                    {
-                        try { cmdProc.Kill(); } catch { }
-                        // Not cached: the next poll tries this window again.
-                        return false;
-                    }
+                var cmdLine = RunPowerShell($"(Get-CimInstance Win32_Process -Filter 'ProcessId = {windowPid}').CommandLine");
+                // Not cached: the next poll tries this window again.
+                if (cmdLine == null) return false;
 
-                    var cmdLine = output.Result;
-                    if (cmdLine.Contains("--remote-debugging-pipe", StringComparison.Ordinal) || cmdLine.Contains("PrimeVideoSpeedController"))
-                    {
-                        verified = true;
-                    }
-                }
+                // Our profile and nothing less: other tools drive Edge over a
+                // DevTools pipe too, and their windows are not ours to relabel.
+                verified = cmdLine.Contains(AppPaths.EdgeProfile, StringComparison.OrdinalIgnoreCase);
             }
             catch { }
 
@@ -377,6 +369,8 @@ internal static class AppIconHelper
 
     public static void ApplyToEdgeWindows()
     {
+        // Still being resolved in the background; a later poll applies it.
+        if (!ResolvedIconPath.IsValueCreated) return;
         EnsureAppIconLoaded();
         if (appIconHandle == nint.Zero) return;
 
@@ -441,7 +435,7 @@ internal static class AppIconHelper
 
                                 if (!string.IsNullOrEmpty(exePath))
                                 {
-                                    var pvCmd = new PROPVARIANT { vt = VT_LPWSTR, pwszVal = Marshal.StringToCoTaskMemUni(exePath) };
+                                    var pvCmd = new PROPVARIANT { vt = VT_LPWSTR, pwszVal = Marshal.StringToCoTaskMemUni($"\"{exePath}\"") };
                                     propStore.SetValue(ref pkeyCmd, ref pvCmd);
                                     PropVariantClear(ref pvCmd);
 

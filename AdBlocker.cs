@@ -7,23 +7,33 @@ internal enum AdRequestAction
 
 internal static class AdBlocker
 {
+    // Amazon's retail domains, the same list as _amazonMarketplaces in
+    // mobile/lib/web_rules.dart. Declared first: the patterns below are built from it.
+    internal static readonly string[] AmazonRetailDomains = new[]
+    {
+        "amazon.com", "amazon.co.uk", "amazon.de", "amazon.co.jp", "amazon.in",
+        "amazon.com.br", "amazon.com.mx", "amazon.es", "amazon.it", "amazon.fr",
+        "amazon.ca", "amazon.com.au", "amazon.nl", "amazon.se", "amazon.com.tr",
+        "amazon.pl", "amazon.com.be", "amazon.ie", "amazon.ae", "amazon.sa",
+        "amazon.eg", "amazon.sg", "amazon.cn", "amazon.co.za"
+    };
+
+    // The ad and telemetry hosts carry the same first labels in every region
+    // (unagi.amazon.com.tr, fls-eu.amazon.de). A trailing wildcard makes
+    // amazon.com stand for amazon.com.tr and the like, so those are left out.
+    static readonly string[] RegionalHostGlobs = AmazonRetailDomains
+        .Where(domain => domain == "amazon.com" || !domain.StartsWith("amazon.com.", StringComparison.Ordinal))
+        .SelectMany(domain => new[] { "*unagi*.", "*aan.", "*fls-*.", "*device-metrics*.", "*mads*." }
+            .Select(label => $"{label}{domain}*"))
+        .ToArray();
+
     // Host-anchored ad/telemetry URL glob patterns for Fetch.enable. Every entry
-    // names an ad or tracking host. Wildcards are broad (e.g. "*unagi*.amazon.com*"
-    // also matches unagi.amazon.com.tr) to cover regional edge hosts without a new
-    // entry per region; IsAdRequest must classify everything these pause, or the
-    // request is paused for nothing and continued.
+    // names an ad or tracking host. IsAdRequest decides what is blocked, but it
+    // only ever sees requests one of these patterns has paused.
     public static readonly string[] SafeBlockPatterns = new[]
     {
         "*amazon-adsystem.com*",
-        "*unagi*.amazon.com*",
-        "*aan.amazon.co*",
-        "*fls-*.amazon.com*",
-        "*device-metrics*.amazon.com*",
-        "*mads*.amazon.com*",
         "*m.media-amazon.com/images/G/01/csm/*",
-        "*a2z.com/telemetry*",
-        "*a2z.com/gp/uedata*",
-        "*completion.amazon.com/api/2017/suggestions*",
         "*doubleclick.net*",
         "*googlesyndication.com*",
         "*googleadservices.com*",
@@ -54,10 +64,8 @@ internal static class AdBlocker
         "*smartadserver.com*",
         "*imrworldwide.com*",
         "*quantserve.com*",
-        "*quantcount.com*",
-        "*amazon.com/api/ads/*",
-        "*amazon.com/api/telemetry/*"
-    };
+        "*quantcount.com*"
+    }.Concat(RegionalHostGlobs).ToArray();
 
     // Generic path-shaped globs (no host component). These are ONLY safe as
     // Fetch.enable interception patterns, because a paused request still goes
@@ -74,7 +82,13 @@ internal static class AdBlocker
         "*/VAST*",
         "*/ad-manifest*",
         "*/interstitial*",
-        "*csm/csa*"
+        "*/aax2/*",
+        "*/e/dtb/*",
+        "*/telemetry*",
+        "*/gp/uedata*",
+        "*/csm/*",
+        "*/api/ads/*",
+        "*/api/2017/suggestions*"
     };
 
     // Interception patterns for Fetch.enable: everything in SafeBlockPatterns
@@ -116,21 +130,12 @@ internal static class AdBlocker
     // BlockedByClient kills real playback (black screen / stalled stream).
     static readonly string[] PathPatternHosts = new[]
     {
-        "amazon.com", "primevideo.com", "media-amazon.com", "a2z.com",
-        "amazon.co.uk", "amazon.de", "amazon.co.jp", "amazon.in", "amazon.com.br",
-        "amazon.com.mx", "amazon.es", "amazon.it", "amazon.fr", "amazon.ca",
-        "amazon.com.au", "amazon.nl", "amazon.se", "amazon.com.tr", "amazon-adsystem.com"
-    };
+        "primevideo.com", "media-amazon.com", "a2z.com", "amazon-adsystem.com"
+    }.Concat(AmazonRetailDomains).ToArray();
 
     static bool HostMatches(string host, string domain) =>
         host.Equals(domain, StringComparison.OrdinalIgnoreCase) ||
         host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase);
-
-    // Amazon's retail domains in every region. The ad and telemetry hosts use the
-    // same first labels on all of them (unagi.amazon.com.tr, fls-eu.amazon.co.uk),
-    // and the Fetch globs pause those too.
-    static readonly string[] AmazonRetailDomains =
-        PathPatternHosts.Where(domain => domain.StartsWith("amazon.", StringComparison.Ordinal)).ToArray();
 
     static bool IsAmazonAdHost(string host)
     {

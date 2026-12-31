@@ -1,11 +1,5 @@
 internal static class PrimeVideoTargetMatcher
 {
-    private static readonly HashSet<string> AmazonVideoHosts = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "amazon.com", "amazon.com.tr", "amazon.co.uk", "amazon.de",
-        "amazon.fr", "amazon.it", "amazon.es"
-    };
-
     public static bool IsMatch(DebugTarget target) =>
         string.Equals(target.Type, "page", StringComparison.OrdinalIgnoreCase) &&
         IsPrimeVideoUrl(target.Url);
@@ -25,7 +19,7 @@ internal static class PrimeVideoTargetMatcher
 
         var isAmazonVideoPath = uri.AbsolutePath.Equals("/gp/video", StringComparison.OrdinalIgnoreCase) ||
             uri.AbsolutePath.StartsWith("/gp/video/", StringComparison.OrdinalIgnoreCase);
-        return isAmazonVideoPath && AmazonVideoHosts.Any(host => HostMatches(uri.Host, host));
+        return isAmazonVideoPath && AdBlocker.AmazonRetailDomains.Any(host => HostMatches(uri.Host, host));
     }
 
     private static bool HostMatches(string host, string domain) =>

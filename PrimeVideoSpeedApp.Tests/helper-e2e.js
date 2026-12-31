@@ -24,7 +24,7 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
-const target = process.argv[2] ?? join(root, "bin", "Release", "net8.0", "PrimeVideoSpeedApp.dll");
+const target = process.argv[2] ?? join(root, "bin", "Release", "net10.0", "PrimeVideoSpeedApp.dll");
 if (!existsSync(target)) throw new Error(`Nothing to run at ${target}; build it first.`);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

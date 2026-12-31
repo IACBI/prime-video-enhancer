@@ -23,7 +23,7 @@ body:
     id: version
     attributes:
       label: App or release version
-      placeholder: "For example: v3.6.7"
+      placeholder: "For example: v3.8.1"
     validations:
       required: true
   - type: textarea

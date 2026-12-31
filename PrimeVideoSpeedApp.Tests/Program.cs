@@ -15,6 +15,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Ad request classification", Sync(TestAdRequestClassification)),
     ("Safe block pattern deduplication", Sync(TestSafeBlockPatternDeduplication)),
     ("Every paused host pattern is classified", Sync(TestPausedPatternsAreClassified)),
+    ("Every blocked request is paused first", Sync(TestBlockedRequestsArePaused)),
     ("PROPVARIANT matches the native size", Sync(TestPropVariantSize)),
     ("Interceptor registration lifecycle", Sync(TestInterceptorRegistrationLifecycle)),
     ("Injection script caching", Sync(TestInjectionScriptCaching)),
@@ -59,6 +60,7 @@ return failures == 0 ? 0 : 1;
 static void TestPrimeVideoTargets()
 {
     AssertTrue(IsTarget("page", "https://www.primevideo.com/detail/example"));
+    AssertTrue(IsTarget("page", "https://www.amazon.co.jp/gp/video/storefront"));
     AssertTrue(IsTarget("PAGE", "https://app.primevideo.com/"));
     AssertTrue(IsTarget("page", "https://www.amazon.com/gp/video/detail/example"));
     AssertTrue(IsTarget("page", "https://www.amazon.com.tr/gp/video/storefront"));
@@ -124,6 +126,29 @@ static void TestPausedPatternsAreClassified()
         {
             throw new InvalidOperationException($"'{pattern}' is paused but '{sample}' is not classified as an ad.");
         }
+    }
+}
+
+// The other direction: IsAdRequest never sees a request that no pattern pauses, so
+// a rule without one looks right in every test above and blocks nothing.
+static void TestBlockedRequestsArePaused()
+{
+    foreach (var url in new[]
+    {
+        "https://unagi.amazon.de/1/events", "https://unagi.amazon.pl/1/events", "https://fls-eu.amazon.ae/request",
+        "https://fls-eu.amazon.de/request",
+        "https://mads-eu.amazon.fr/serve", "https://device-metrics-us.amazon.co.jp/metrics",
+        "https://aan.amazon.de/request", "https://aan.amazon.co.uk/request",
+        "https://www.primevideo.com/api/ads/request", "https://www.primevideo.com/telemetry/x",
+        "https://www.amazon.de/gp/uedata?x=1", "https://m.media-amazon.com/images/G/01/csm/beacon",
+        "https://www.amazon.it/aax2/apstag.js", "https://www.amazon.es/e/dtb/bid",
+        "https://completion.amazon.co.uk/api/2017/suggestions?q=test", "https://api.a2z.com/telemetry/v1"
+    })
+    {
+        AssertTrue(AdBlocker.IsAdRequest(url));
+        var paused = AdBlocker.Patterns.Any(pattern => System.Text.RegularExpressions.Regex.IsMatch(
+            url, "^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("\\*", ".*") + "$"));
+        if (!paused) throw new InvalidOperationException($"'{url}' is classified as an ad but no pattern pauses it.");
     }
 }
 

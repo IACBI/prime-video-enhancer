@@ -37,10 +37,8 @@ if (!isFirstInstance)
 
 Console.WriteLine("Starting Prime Video Speed & Subtitle Controller...");
 Console.WriteLine("Prime Video will open in a dedicated Microsoft Edge app window.");
-Console.WriteLine("The speed & subtitle control appears automatically when the video player is available.");
-Console.WriteLine("Zero-Visibility Ad Shield is active across network and player levels.");
-Console.WriteLine("Custom Prime Video icon applied to application window and taskbar via AppUserModelID.");
-Console.WriteLine("Close this console window to stop the helper and the Prime Video window.");
+Console.WriteLine("The speed and subtitle control appears once a title starts playing.");
+Console.WriteLine("Keep this console window open while you watch; closing it also closes Prime Video.");
 
 // The controller ships inside the executable; failing here, once, beats printing
 // the same error on every session that tries to inject it.
@@ -182,9 +180,6 @@ static PipeBrowser? StartEdge(string edgePath, bool openWindowOnly = false)
         return null;
     }
 
-    AppIconHelper.EnsureAppIconLoaded();
-    var iconPath = AppIconHelper.IconPath;
-
     // The browser's DevTools endpoint exists only as the two pipe handles that
     // PipeBrowser.Launch passes to it, so no other process has an address to
     // connect to. The pipe flag is added at that spawn and never persisted: a
@@ -200,6 +195,27 @@ static PipeBrowser? StartEdge(string edgePath, bool openWindowOnly = false)
     }
     catch { }
 
+    // Spawn Edge directly rather than through the .lnk: shell-executing a
+    // shortcut returns no usable process handle, so the browser could not be
+    // bound to the helper's lifetime (and the window could not be identified).
+    // The pipe handles can only be inherited by a direct spawn for the same reason.
+    var browser = PipeBrowser.Launch(edgePath, browserArguments, beforeResume: BrowserLifetime.BindToHelper);
+    AppIconHelper.EdgeProcess = browser.Process;
+
+    // Only once the browser is running: finding the icon can take seconds the
+    // first time, and a second launch in that gap would open the profile without
+    // the pipe and leave this helper with nothing to drive.
+    _ = Task.Run(() =>
+    {
+        if (OperatingSystem.IsWindows()) UpdateStartMenuEntry(edgePath, browserArguments);
+    });
+    return browser;
+}
+
+[SupportedOSPlatform("windows")]
+static void UpdateStartMenuEntry(string edgePath, string browserArguments)
+{
+    var iconPath = AppIconHelper.IconPath;
     try
     {
         var startMenuPrograms = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
@@ -222,12 +238,4 @@ static PipeBrowser? StartEdge(string edgePath, bool openWindowOnly = false)
         }
     }
     catch { }
-
-    // Spawn Edge directly rather than through the .lnk: shell-executing a
-    // shortcut returns no usable process handle, so the browser could not be
-    // bound to the helper's lifetime (and the window could not be identified).
-    // The pipe handles can only be inherited by a direct spawn for the same reason.
-    var browser = PipeBrowser.Launch(edgePath, browserArguments, beforeResume: BrowserLifetime.BindToHelper);
-    AppIconHelper.EdgeProcess = browser.Process;
-    return browser;
 }
