@@ -27,6 +27,8 @@ void main() {
       expect(isTelemetryRequest('unagi.amazon.com', '/1/events'), isTrue);
       expect(isTelemetryRequest('unagi-na.amazon.com.tr', '/'), isTrue);
       expect(isTelemetryRequest('fls-us.amazon.com', '/'), isTrue);
+      expect(isTelemetryRequest('unagi.amazon.pl', '/1/events'), isTrue);
+      expect(isTelemetryRequest('fls-eu.amazon.ae', '/'), isTrue);
       expect(isTelemetryRequest('device-metrics-us-2.amazon.com', '/'), isTrue);
       expect(isTelemetryRequest('m.media-amazon.com', '/images/g/01/csm/x'), isTrue);
     });
