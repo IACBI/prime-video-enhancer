@@ -164,16 +164,13 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
     if (mounted) setState(change);
   }
 
-  /// Whether Back has already asked the page to leave this fullscreen. Asked once
-  /// only, for the same reason: the page may not comply.
-  bool _askedToLeaveFullscreen = false;
-
   void _onPointerEvent(PointerEvent event) {
     if (event is PointerDownEvent) _lastBackClosedMenu = false;
   }
 
-  /// Android back: close the enhancer menu, then leave fullscreen, then walk the
-  /// WebView history, and only leave the app when none of them applies.
+  /// Android back: close the enhancer menu, then walk the WebView history,
+  /// and only leave the app when neither applies. In fullscreen the press never
+  /// gets here: the WebView takes it and leaves fullscreen.
   ///
   /// The menu verdict comes from `window.__primeVideoSpeedControl`, a plain
   /// page-world global with no isolation available on this plugin's Android
@@ -197,15 +194,6 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
         }
       } catch (_) {}
       _lastBackClosedMenu = false;
-
-      if (_isFullscreen && !_askedToLeaveFullscreen) {
-        _askedToLeaveFullscreen = true;
-        try {
-          await controller.evaluateJavascript(
-              source: 'document.exitFullscreen?.()');
-          return;
-        } catch (_) {}
-      }
 
       try {
         if (await controller.canGoBack()) {
@@ -455,7 +443,6 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
                         return NavigationActionPolicy.CANCEL;
                       },
                       onEnterFullscreen: (controller) {
-                        _askedToLeaveFullscreen = false;
                         _update(() => _isFullscreen = true);
                         SystemChrome.setEnabledSystemUIMode(
                             SystemUiMode.immersiveSticky);

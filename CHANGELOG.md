@@ -19,7 +19,7 @@ All notable user-facing changes are documented here. Version tags and GitHub Rel
 - The time saved by watching faster is now counted in full. At 2x the panel used to show only half of it. The total you already have is kept as it is.
 - The arrow and speed keys are left alone on pages with no video, so the storefront scrolls normally.
 - Android: the app starts on black in light mode too, instead of flashing white.
-- Android: Back leaves fullscreen before it leaves the title. A form can no longer take the app to a site outside Amazon and Prime Video, and Amazon pages with `interstitial` in their address load instead of coming up empty.
+- Android: a form can no longer take the app to a site outside Amazon and Prime Video, and Amazon pages with `interstitial` in their address load instead of coming up empty.
 - **Desktop: Amazon's own ad and tracking hosts are now blocked in every country**, not only on `.com` addresses, and the control also appears on Prime Video pages of the other Amazon stores, such as amazon.co.jp.
 - Desktop: Prime Video opens without waiting for its icon to be looked up on the first run, and other programs' Edge windows are never given the Prime Video icon.
 - **Desktop: now built on .NET 10.** .NET 8 stops receiving security fixes on 10 November 2026. The `Light` download now needs the .NET 10 Runtime; `Standalone` still needs nothing.
