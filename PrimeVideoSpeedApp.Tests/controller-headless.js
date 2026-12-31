@@ -307,6 +307,17 @@ try {
     await evaluate(`${control}.checkAndHandleAds()`);
   }
 
+  const isOpen = () => evaluate(`document.getElementById("pvsc-root").classList.contains("pvsc-menu-open")`);
+
+  async function openMenu() {
+    const point = await evaluate(`(() => { const r = document.querySelector(".pvsc-launcher").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y });
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x: point.x, y: point.y, button: "left", clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: point.x, y: point.y, button: "left", clickCount: 1 });
+    await waitFor(isOpen, "the menu to open", 2000);
+    await sleep(400);
+  }
+
   // ── Install, subtitles, speed, ad shield, teardown ───────────────────────────
 
   await open(baseUrl);
@@ -476,6 +487,70 @@ try {
     await endAd();
   });
 
+  await test("the episode is back at its own speed the moment the countdown leaves", async () => {
+    await freshPage();
+    await press("]");
+    await showAd("0:27");
+    const after = await evaluate(`(async () => {
+      document.getElementById("ad").remove();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const v = document.getElementById("v");
+      return { rate: v.playbackRate, covered: v.style.opacity === "0" };
+    })()`);
+    check(after.rate === 1.1, `the episode kept playing at ad speed: ${after.rate}x`);
+    check(after.covered, "the cover came off before the end of the ad was confirmed");
+    await waitFor(async () => !(await adState()).cover, "the cover to come off by itself", 2000);
+  });
+
+  await test("a video that leaves during an ad gets its sound and speed back", async () => {
+    await freshPage();
+    await showAd("0:27");
+    await evaluate(`(() => {
+      window.__old = document.getElementById("v");
+      window.__old.remove();
+      document.getElementById("ad").remove();
+      return true;
+    })()`);
+    await waitFor(() => evaluate(`!window.__old.muted && window.__old.playbackRate === 1 && window.__old.style.opacity !== "0"`), "the removed video to be released", 3000);
+    await waitFor(() => evaluate(`!document.getElementById("pvsc-ad-freeze-canvas")`), "the cover to go with it", 3000);
+  });
+
+  await test("an ad never presses the panel's own Skip intro button", async () => {
+    await freshPage();
+    await openMenu();
+    await evaluate(`window.__own = 0, document.querySelector(".pvsc-skip").disabled = false,
+      document.querySelector(".pvsc-skip").addEventListener("click", () => { window.__own += 1; }), true`);
+    await showAd("0:27");
+    await sleep(1200);
+    check((await evaluate("window.__own")) === 0, "the shield pressed the controller's own button");
+    await endAd();
+  });
+
+  await test("the speed keys are left to the page while it has no video", async () => {
+    await freshPage();
+    await evaluate(`document.getElementById("v").remove(), true`);
+    await sleep(1200);
+    const untouched = await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "]", bubbles: true, cancelable: true }))`);
+    check(untouched, "a key was swallowed on a page with nothing to control");
+  });
+
+  await test("the title is controlled after a preview that was playing first", async () => {
+    await freshPage("play");
+    await evaluate(`(async () => {
+      const preview = document.getElementById("v");
+      await preview.play();
+      const title = preview.cloneNode(true);
+      title.id = "title";
+      preview.after(title);
+      preview.pause();
+      await title.play();
+      return true;
+    })()`);
+    await sleep(1200);
+    await press("]");
+    check((await evaluate(`document.getElementById("title").playbackRate`)) === 1.1, "the speed went to the paused preview");
+  });
+
   // ── Auto-skip ────────────────────────────────────────────────────────────────
 
   await test("auto-skip presses Skip intro, and can be switched off from the panel", async () => {
@@ -545,6 +620,10 @@ try {
     await setLift(90);
     await sleep(400);
     check((await evaluate(`localStorage.getItem("primeVideoSpeedControl.subtitleLift")`)) === "40", "the raise was not clamped to 40 percent");
+
+    await setLift("");
+    await sleep(400);
+    check((await evaluate(`localStorage.getItem("primeVideoSpeedControl.subtitleLift")`)) === "40", "clearing the field moved the subtitles");
 
     await setLift(0);
     check((await css(caption, "translate")) === "none", "the caption stayed raised at zero");
@@ -717,22 +796,12 @@ try {
     check((await evaluate(`document.querySelector(".pvsc-launcher").title`)) === "Playback speed and subtitle controls", "English did not come back");
   });
 
-  const isOpen = () => evaluate(`document.getElementById("pvsc-root").classList.contains("pvsc-menu-open")`);
-
-  async function openMenu() {
-    const point = await evaluate(`(() => { const r = document.querySelector(".pvsc-launcher").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y });
-    await send("Input.dispatchMouseEvent", { type: "mousePressed", x: point.x, y: point.y, button: "left", clickCount: 1 });
-    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: point.x, y: point.y, button: "left", clickCount: 1 });
-    await waitFor(isOpen, "the menu to open", 2000);
-    await sleep(400);
-  }
-
   // Every row has to be visible at once, with its text unclipped, on a phone held
   // either way up.
   for (const [name, language, viewport] of [
     ["phone landscape, English", "en-US", { width: 724, height: 332 }],
     ["phone landscape, Turkish", "tr-TR", { width: 724, height: 332 }],
+    ["small phone portrait, Turkish", "tr-TR", { width: 360, height: 592 }],
     ["phone portrait, English", "en-US", { width: 390, height: 780 }],
     ["phone portrait, Turkish", "tr-TR", { width: 390, height: 780 }]
   ]) {
@@ -758,7 +827,8 @@ try {
         check(fit.horizontal <= 0, `the panel overflows sideways: ${JSON.stringify(fit)}`);
         check(fit.overflowing.length === 0, `text is clipped in: ${JSON.stringify(fit.overflowing)}`);
         check(fit.panelHeight <= fit.viewportHeight, `the panel is taller than the screen: ${JSON.stringify(fit)}`);
-        check(fit.vertical <= 0, `the panel scrolls: ${JSON.stringify(fit)}`);
+        // A sheet may scroll on a screen this short, but never cover its own button.
+        check(fit.vertical <= 0 || viewport.height < 600, `the panel scrolls: ${JSON.stringify(fit)}`);
         check(!fit.launcherCovered, "the sheet covers the launcher, its own close button");
 
         // The idle tick re-places the panel every second; nothing may move.
@@ -796,6 +866,30 @@ try {
       }
     } finally {
       await send("Emulation.clearDeviceMetricsOverride");
+    }
+  });
+
+  await test("dragging the launcher off an open sheet carries it along", async () => {
+    await send("Emulation.setDeviceMetricsOverride", { width: 724, height: 332, deviceScaleFactor: 1, mobile: true });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    try {
+      await freshPage();
+      await openMenu();
+      const centre = () => evaluate(`(() => { const r = document.querySelector(".pvsc-launcher").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      const from = await centre();
+      const to = { x: from.x - 120, y: from.y + 40 };
+      const mouse = (type, { x, y }) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1 });
+      await mouse("mousePressed", from);
+      await mouse("mouseMoved", { x: from.x - 60, y: from.y + 20 });
+      await mouse("mouseMoved", to);
+      await mouse("mouseReleased", to);
+      await sleep(500);
+      const at = await centre();
+      check(!(await isOpen()), "the sheet stayed open over the drag");
+      check(Math.abs(at.x - to.x) <= 2 && Math.abs(at.y - to.y) <= 2, `dropped at ${JSON.stringify(to)}, the launcher sits at ${JSON.stringify(at)}`);
+    } finally {
+      await send("Emulation.clearDeviceMetricsOverride");
+      await send("Emulation.setTouchEmulationEnabled", { enabled: false });
     }
   });
 

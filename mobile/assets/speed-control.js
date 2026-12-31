@@ -547,6 +547,9 @@
   let adModeStartedAt = 0;
   let adCooldownUntil = 0;
   let adHiddenVideo = null;
+  // Every element the shield muted and sped up during this ad. The player can swap
+  // elements in the middle of one and come back to the first later.
+  const shieldedVideos = new Set();
   const handledAutoSkipButtons = new WeakSet();
   const handledAdSkipButtons = new WeakSet();
 
@@ -585,11 +588,23 @@
     // Stay with the element we already own. Re-electing on every tick made two
     // consecutive ticks resolve to different <video> elements around ad/content
     // transitions, and the rate then landed on whichever won that tick.
-    if (attachedVideo && attachedVideo.isConnected) {
+    if (attachedVideo && attachedVideo.isConnected && (!attachedVideo.paused || isAdCurrentlyActive)) {
       return attachedVideo;
     }
 
     const videos = Array.from(document.querySelectorAll("video"));
+    if (attachedVideo && attachedVideo.isConnected) {
+      // Paused, and nothing says the player is done with it. Only give it up for
+      // a video that is playing at least as large: the title that took over from
+      // a preview, not a preview running beside a paused title.
+      const area = (video) => {
+        const rect = video.getBoundingClientRect();
+        return rect.width * rect.height;
+      };
+      return videos.find((video) =>
+        video !== attachedVideo && !video.paused && video.readyState >= 2
+          && area(video) > 0 && area(video) >= area(attachedVideo)) || attachedVideo;
+    }
     return (
       videos.find((video) => video.readyState > 0) ||
       videos.find((video) => video.currentSrc || video.src) ||
@@ -641,7 +656,9 @@
   }
 
   function targetRate() {
-    return isAdCurrentlyActive ? currentAdSpeed : speed;
+    // From the first check that misses the ad, not from the end of the confirmation
+    // wait: at 16x those 400ms would run through six seconds of the episode.
+    return isAdCurrentlyActive && !firstNoAdAt ? currentAdSpeed : speed;
   }
 
   /** True while the pipeline is in a state where writing the rate would extend a rebuffer. */
@@ -1046,7 +1063,7 @@
     }
   }
 
-  function exitAdMode(video) {
+  function exitAdMode() {
     if (isAdCurrentlyActive && adModeStartedAt > 0) {
       const timeSpentAtAdSpeed = Date.now() - adModeStartedAt;
       const effectiveMultiplier = Math.max(1, currentAdSpeed - 1);
@@ -1057,58 +1074,83 @@
     currentAdSpeed = TARGET_AD_SPEED;
     firstNoAdAt = 0;
     adModeStartedAt = 0;
-    video.muted = wasMutedBeforeAd;
     restoreHiddenVideos();
     removeAdCover();
-    alignDefaultRate(video, speed);
-    writeRate(video, speed);
+    for (const video of shieldedVideos) {
+      video.muted = wasMutedBeforeAd;
+      alignDefaultRate(video, speed);
+      writeRate(video, speed);
+    }
+    shieldedVideos.clear();
     setTickRate(TICK_IDLE_MS);
+  }
+
+  function shieldVideo(video) {
+    shieldedVideos.add(video);
+    writeRate(video, currentAdSpeed);
+    if (video.muted !== true) video.muted = true;
+    if (video !== adHiddenVideo || video.style.opacity !== "0") hideVideoForAd(video);
+    showAdCover(video);
+    if (video.paused) {
+      video.play()?.catch(() => {});
+    }
+  }
+
+  // Matching the ad and skip selectors against a whole storefront page takes over
+  // ten milliseconds, against the player next to nothing. So the player is searched
+  // on every check and the rest of the page about once a second.
+  const PAGE_SWEEP_MS = 900;
+  let pageSweptAt = 0;
+
+  /** Whether an ad is showing, looking first at the indicators already known. */
+  function detectAd(scope) {
+    knownAdIndicators = knownAdIndicators.filter((indicator) => indicator.isConnected);
+    if (knownAdIndicators.some(isAdIndicatorActive)) return true;
+
+    const search = (where) => {
+      const found = [...where.querySelectorAll(AD_INDICATOR_SELECTOR)];
+      knownAdIndicators = [...new Set([...knownAdIndicators, ...found])];
+      return found.some(isAdIndicatorActive);
+    };
+    if (search(scope)) return true;
+    // An ad is only declared over by the whole page.
+    return isAdCurrentlyActive && scope !== document && search(document);
+  }
+
+  /** Presses each button once, leaving the panel's own controls alone. */
+  function pressOnce(buttons, handled, onPressed) {
+    for (const button of buttons) {
+      if (handled.has(button) || root.contains(button) || button.disabled || !isVisible(button)) continue;
+      try {
+        button.click();
+        handled.add(button);
+        onPressed();
+      } catch {}
+    }
   }
 
   function checkAndHandleAds(video = findVideo()) {
     ensureAdShieldStyle();
-    if (!video) return;
+    if (!video) {
+      // The player took the video away in the middle of an ad.
+      if (isAdCurrentlyActive) exitAdMode();
+      return;
+    }
 
-    // Auto-Skip feature. Off means the buttons are left for the viewer, and the
-    // page is not scanned for them at all.
+    let scope = document;
+    if (Date.now() - pageSweptAt >= PAGE_SWEEP_MS || !currentObservedContainer?.isConnected) {
+      pageSweptAt = Date.now();
+    } else {
+      scope = currentObservedContainer;
+    }
+
+    // Off means the buttons are left for the viewer, and nothing is scanned for them.
     if (autoSkipEnabled) {
-      const autoSkipButtons = document.querySelectorAll(AUTO_SKIP_SELECTOR);
-      for (const btn of autoSkipButtons) {
-        if (!handledAutoSkipButtons.has(btn) && document.body.contains(btn) && isVisible(btn)) {
-          try {
-            btn.click();
-            handledAutoSkipButtons.add(btn);
-            console.log("[pvsc] Auto-skipped intro/outro!");
-          } catch {}
-        }
-      }
+      pressOnce(scope.querySelectorAll(AUTO_SKIP_SELECTOR), handledAutoSkipButtons,
+        () => console.log("[pvsc] Auto-skipped intro/outro!"));
     }
 
-    const skipSelector = isAdCurrentlyActive
-      ? `${AD_SKIP_BUTTON_SELECTOR}, ${GENERIC_SKIP_BUTTON_SELECTOR}`
-      : AD_SKIP_BUTTON_SELECTOR;
-    const skipButtons = document.querySelectorAll(skipSelector);
-    for (const btn of skipButtons) {
-      if (btn.matches(AUTO_SKIP_SELECTOR)) continue;
-      if (!handledAdSkipButtons.has(btn) && document.body.contains(btn) && isVisible(btn)) {
-        try {
-          btn.click();
-          handledAdSkipButtons.add(btn);
-          incrementAdStats(1, 15);
-        } catch {}
-      }
-    }
-
-    const adIndicators = document.querySelectorAll(AD_INDICATOR_SELECTOR);
-    knownAdIndicators = Array.from(adIndicators);
-    let adDetected = false;
-    for (const ind of adIndicators) {
-      if (isAdIndicatorActive(ind)) {
-        adDetected = true;
-        break;
-      }
-    }
-
+    const adDetected = detectAd(scope);
     if (adDetected) {
       firstNoAdAt = 0;
     }
@@ -1118,41 +1160,39 @@
       currentAdSpeed = TARGET_AD_SPEED;
       adModeStartedAt = Date.now();
       wasMutedBeforeAd = video.muted;
-      showAdCover(video);
-      video.muted = true;
-      hideVideoForAd(video);
-      writeRate(video, currentAdSpeed);
+      shieldVideo(video);
       setTickRate(TICK_AD_MS);
-      if (video.paused) {
-        video.play()?.catch(() => {});
-      }
     }
 
-    if (isAdCurrentlyActive && Date.now() - adModeStartedAt > AD_MAX_DURATION_MS) {
+    const skipSelector = isAdCurrentlyActive
+      ? `${AD_SKIP_BUTTON_SELECTOR}, ${GENERIC_SKIP_BUTTON_SELECTOR}`
+      : AD_SKIP_BUTTON_SELECTOR;
+    pressOnce([...scope.querySelectorAll(skipSelector)].filter((btn) => !btn.matches(AUTO_SKIP_SELECTOR)),
+      handledAdSkipButtons,
+      // Under the shield the ad is counted when it ends.
+      () => { if (!isAdCurrentlyActive) incrementAdStats(1, 15); });
+
+    if (!isAdCurrentlyActive) return;
+
+    if (Date.now() - adModeStartedAt > AD_MAX_DURATION_MS) {
       adCooldownUntil = Date.now() + AD_COOLDOWN_AFTER_VALVE_MS;
       console.warn("[pvsc] Ad shield engaged for over " + AD_MAX_DURATION_MS / 1000 + "s — treating as stuck/false detection, restoring playback and suppressing the shield for " + AD_COOLDOWN_AFTER_VALVE_MS / 1000 + "s.");
       adModeStartedAt = 0; // a false detection, not an ad: keep it out of the stats
-      exitAdMode(video);
+      exitAdMode();
       return;
     }
 
-    if (isAdCurrentlyActive && adDetected) {
-      writeRate(video, currentAdSpeed);
-      if (video.muted !== true) video.muted = true;
-      if (video !== adHiddenVideo || video.style.opacity !== "0") hideVideoForAd(video);
-      showAdCover(video);
-      if (video.paused) {
-        video.play()?.catch(() => {});
-      }
-    } else if (isAdCurrentlyActive && !adDetected) {
+    if (adDetected) {
+      shieldVideo(video);
+    } else if (!firstNoAdAt) {
       // Require the negative to hold for a while before declaring the ad over,
       // to avoid flicker if an indicator element briefly disappears during
-      // Prime Video's own re-render at the ad/content boundary.
-      if (!firstNoAdAt) {
-        firstNoAdAt = Date.now();
-      } else if (Date.now() - firstNoAdAt >= AD_END_CONFIRM_MS) {
-        exitAdMode(video);
-      }
+      // Prime Video's own re-render at the ad/content boundary. The cover and the
+      // mute wait for that; the speed does not (see targetRate).
+      firstNoAdAt = Date.now();
+      writeRate(video, targetRate());
+    } else if (Date.now() - firstNoAdAt >= AD_END_CONFIRM_MS) {
+      exitAdMode();
     }
   }
 
@@ -1321,14 +1361,14 @@
       radius = "4px";
     }
 
-    const style = document.documentElement.style;
-    style.setProperty("--pvsc-sub-color", subtitleColor);
-    style.setProperty("--pvsc-sub-size", `${sizePx}px`);
-    style.setProperty("--pvsc-sub-bg", bg);
-    style.setProperty("--pvsc-sub-shadow", shadow);
-    style.setProperty("--pvsc-sub-pad", pad);
-    style.setProperty("--pvsc-sub-radius", radius);
-    style.setProperty("--pvsc-sub-lift", `${Math.round(basis * (subtitleLift / 100))}px`);
+    const set = (name, value) => setToken(name, value, document.documentElement);
+    set("--pvsc-sub-color", subtitleColor);
+    set("--pvsc-sub-size", `${sizePx}px`);
+    set("--pvsc-sub-bg", bg);
+    set("--pvsc-sub-shadow", shadow);
+    set("--pvsc-sub-pad", pad);
+    set("--pvsc-sub-radius", radius);
+    set("--pvsc-sub-lift", `${Math.round(basis * (subtitleLift / 100))}px`);
   }
 
   /**
@@ -1622,6 +1662,12 @@
         let sawAdCandidate = false;
         let sawAttribute = false;
 
+        // The countdown leaving is the end of the ad. Waiting for the next tick
+        // instead would play a second and a half of the episode at ad speed.
+        if (isAdCurrentlyActive && !firstNoAdAt && knownAdIndicators.some((indicator) => !indicator.isConnected)) {
+          checkAndHandleAds();
+        }
+
         for (const mutation of mutations) {
           if (mutation.type === "attributes") {
             // A progress bar restyled every frame kept the 60ms debounce
@@ -1741,8 +1787,9 @@
   }
 
   function setSubtitleLift(val) {
-    const pct = clampLift(val);
     scheduleUiSync();
+    if (!Number.isFinite(parseFloat(val))) return;
+    const pct = clampLift(val);
     if (pct === subtitleLift) return;
     subtitleLift = pct;
     persist(SUBTITLE_LIFT_KEY, String(pct));
@@ -2294,7 +2341,8 @@
           inset: auto 0 0 0;
           width: 100%;
           max-width: 100%;
-          max-height: 88vh;
+          /* Always leaves room above for the launcher, which closes the sheet. */
+          max-height: min(88vh, calc(100vh - var(--pvsc-launcher-h) - 16px));
           border-radius: 18px 18px 0 0;
           border-width: 1px 0 0 0;
           padding-bottom: max(var(--pvsc-pad), env(safe-area-inset-bottom, 0px));
@@ -2434,7 +2482,8 @@
     // when the panel actually has nowhere else to go.
     const cacheKey = `${location.pathname}|${window.innerWidth}x${window.innerHeight}`;
     if (closeButtonCacheKey === cacheKey && closeButtonCache?.isConnected) {
-      return closeButtonCache;
+      // Hidden, it measures as a zero box in the corner; the last spot still holds.
+      return isVisible(closeButtonCache) ? closeButtonCache : null;
     }
     // A miss was re-swept every second (refresh runs on the idle tick); the
     // button only appears with Prime's overlay, so retrying every 10s is enough.
@@ -2582,7 +2631,8 @@
     root.classList.remove("pvsc-no-video");
     attachVideoListeners(video);
 
-    if (!readSavedPosition()) {
+    // Not while it is being dragged: the drop would then save this spot instead.
+    if (!isDragging && !readSavedPosition()) {
       // The close-button heuristic assumes a desktop title bar and on a phone it
       // parks the panel on top of Prime's own control row (volume / close), where
       // the two fight for the same taps. Touch devices get a fixed safe corner
@@ -2730,8 +2780,8 @@
   const PANEL_MARGIN = 8;
 
   /** Writes a token only when it changes: this runs on every idle tick. */
-  function setToken(name, value) {
-    if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value);
+  function setToken(name, value, element = root) {
+    if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
   }
 
   /**
@@ -3100,6 +3150,17 @@
     }
 
     if (Math.abs(event.clientX - lastPointerX) > 3 || Math.abs(event.clientY - lastPointerY) > 3) {
+      if (!dragStarted && isMenuOpen) {
+        // An open sheet pushes the launcher aside and would hold it there, so
+        // the sheet closes and the drag goes on from where the button is seen.
+        const seen = launcher.getBoundingClientRect();
+        const own = root.getBoundingClientRect();
+        if (Math.abs(seen.left - own.left) > 3 || Math.abs(seen.top - own.top) > 3) {
+          dragOffsetX = lastPointerX - seen.left;
+          dragOffsetY = lastPointerY - seen.top;
+          setMenuOpen(false);
+        }
+      }
       dragStarted = true;
     }
 
@@ -3126,6 +3187,7 @@
       const rect = root.getBoundingClientRect();
       setPosition(rect.left, rect.top, true);
       dragStarted = false;
+      showControls();
       return;
     }
 
@@ -3149,6 +3211,7 @@
       setPosition(rect.left, rect.top, true);
       dragStarted = false;
     }
+    showControls();
   });
 
   // Pointers are handled above. A click that carries no pointer comes from the
@@ -3182,6 +3245,8 @@
     if (event.defaultPrevented || isTyping || event.ctrlKey || event.metaKey) {
       return;
     }
+    // On a page without a player these are ordinary keys; the arrows scroll it.
+    if (!findVideo()) return;
 
     if ((event.altKey || event.shiftKey) && (event.key === "c" || event.key === "C" || event.key === "ç" || event.key === "Ç")) {
       event.preventDefault();
@@ -3275,7 +3340,7 @@
     if (document.hidden) {
       persistSpeedSavings();
       flushPersist();
-      stopTick();
+      if (!isAdCurrentlyActive) stopTick();
     } else {
       setTickRate(isAdCurrentlyActive ? TICK_AD_MS : TICK_IDLE_MS);
     }
@@ -3319,7 +3384,9 @@
 
   function setTickRate(rate) {
     // visibilitychange restores the right rate when the tab is shown again.
-    if (document.hidden) {
+    // Not during an ad: only the tick notices that it ended, and until then the
+    // episode would run on at ad speed behind a minimised window.
+    if (document.hidden && !isAdCurrentlyActive) {
       stopTick();
       return;
     }
@@ -3387,13 +3454,12 @@
       subtitleRootChanged();
       clearCueStamps();
 
-      if (attachedVideo && isAdCurrentlyActive) {
-        attachedVideo.muted = wasMutedBeforeAd;
-        isAdCurrentlyActive = false;
-        alignDefaultRate(attachedVideo, speed);
-        writeRate(attachedVideo, speed);
-      }
       isAdCurrentlyActive = false;
+      for (const video of shieldedVideos) {
+        video.muted = wasMutedBeforeAd;
+        alignDefaultRate(video, speed);
+        writeRate(video, speed);
+      }
       restoreHiddenVideos();
       removeAdCover();
       root.remove();
