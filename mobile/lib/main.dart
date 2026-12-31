@@ -390,8 +390,10 @@ class _PrimeVideoWebScreenState extends State<PrimeVideoWebScreen> {
                             contentType: 'text/plain',
                             contentEncoding: 'utf-8',
                             data: Uint8List(0),
-                            statusCode: 403,
-                            reasonPhrase: 'Forbidden',
+                            // The WebView stays on the page it is showing for
+                            // a 204; an error status replaces it.
+                            statusCode: 204,
+                            reasonPhrase: 'No Content',
                           );
                         }
                         final host = request.url.host.toLowerCase();
