@@ -24,7 +24,7 @@ What it does not do: it does not bypass DRM, download video, collect telemetry, 
 - Playback speed from `0.25x` to `4x`, with presets and keyboard shortcuts. A title reopens at the speed you last set on it (the last 100 titles are remembered); one you have not set a speed on opens at the speed you were using.
 - Subtitle colour, size, height and backdrop, applied from the first frame of each line and remembered between sessions.
 - Voices keep their natural pitch at higher speeds; a switch turns that off.
-- Five panel themes, new after 3.8.1: four dark ones for a dim room and Daylight for a bright one.
+- Five panel themes: four dark ones for a dim room and Daylight for a bright one.
 - An ad shield that blocks known ad and telemetry requests and, when an ad still plays, mutes and covers it and runs it at up to 16x. Results vary by title, region and account.
 - Automatic Skip Intro / Next Episode when Prime Video offers the button, with a switch in the panel if you would rather press it yourself.
 - A sleep timer (15 to 90 minutes) that pauses playback, and a running total of the time faster playback has saved you.
@@ -131,7 +131,7 @@ Yapmadıkları: DRM'i aşmaz, video indirmez, telemetri toplamaz; şifrenizi, ç
 - `0.25x` ile `4x` arası oynatma hızı; hazır değerler ve klavye kısayolları. Bir içerik, üzerinde en son ayarladığınız hızla yeniden açılır (son 100 içerik hatırlanır); hız ayarlamadığınız içerik, o an kullandığınız hızla açılır.
 - Altyazı rengi, boyutu, yüksekliği ve arka planı. Her satır ilk karesinden itibaren sizin ayarınızla görünür, ayarlar oturumlar arasında hatırlanır.
 - Hız artsa da sesler doğal tonunda kalır; istemezseniz panelden kapatabilirsiniz.
-- 3.8.1 sonrasında beş panel teması: loş oda için dört koyu tema, aydınlık ortam için Gündüz.
+- Beş panel teması: loş oda için dört koyu tema, aydınlık ortam için Gündüz.
 - Reklam kalkanı: bilinen reklam ve telemetri isteklerini engeller; buna rağmen oynayan bir reklamı sessize alır, üstünü kapatır ve 16x'e kadar hızlandırır. Sonuç içeriğe, bölgeye ve hesaba göre değişir.
 - Prime Video "Girişi Atla / Sonraki Bölüm" düğmesini gösterdiğinde otomatik atlama; düğmeye kendiniz basmak isterseniz panelden kapatılabilir.
 - Oynatmayı belirli bir süre sonra (15 ile 90 dakika) duraklatan uyku zamanlayıcısı ve hızlı izleyerek kazandığınız süreyi gösteren bir sayaç.

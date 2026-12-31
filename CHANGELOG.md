@@ -2,7 +2,7 @@
 
 All notable user-facing changes are documented here. Version tags and GitHub Releases are the authoritative distribution history.
 
-## Unreleased
+## 3.9.0 — 2026-12-31
 
 - **Five panel themes.** Amber (the default), Harbour, Velvet and Forest are dark; Daylight is for a bright room. Pick one from the dots in the menu and it is remembered.
 - **A panel that is easier to read.** Labels are larger and no longer in capitals, On/Off boxes are now switches, and every control lines up on the same right edge. Subtitle size and height have `−` and `+` buttons, so a phone no longer has to open its keyboard for them, and the three backdrops can be picked directly.
